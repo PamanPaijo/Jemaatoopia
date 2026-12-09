@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Jemaatoopia</title>
+<meta name="description" content="Jemaatoopia: game manajemen gereja dan pemuridan berbentuk pixel-art. Bangun gerejamu, layani warga, kembangkan komunitasmu. Gratis di browser.">
+<meta property="og:type" content="website"><meta property="og:title" content="Jemaatoopia - Bangun Gerejamu, Kembangkan Komunitasmu">
+<meta property="og:description" content="Game manajemen gereja dan pemuridan berbentuk pixel-art. Gratis, langsung main di browser.">
+<meta property="og:image" content="https://jemaatoopia.vercel.app/media/og-1200x630.png"><meta property="og:url" content="https://jemaatoopia.vercel.app/">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://jemaatoopia.vercel.app/media/og-1200x630.png">
+<meta name="theme-color" content="#2c7038"><link rel="icon" href="media/ikon-192.png"><link rel="apple-touch-icon" href="media/ikon-192.png">
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#2c7038;font:14px/1.45 system-ui,sans-serif;color:#2b2118}
 canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
@@ -119,8 +125,18 @@ const FAM=[
 const GENERIC=[['Mereka menyambut {PakN} dengan teh hangat.',[
  ['Buka Firman bersama',{iman:1,dalam:3},'Percakapan menjadi dalam.'],
  ['Tanyakan kabar dan doakan',{percaya:3},'Mereka merasa diingat.'],
- ['Minta persembahan khusus',{uang:3,percaya:-6},'Senyum mereka memudar.']]]];
+ ['Minta persembahan khusus<small>⚠️ Kas +3 juta. Bisa mengurangi bintang keluarga dan kepercayaan jemaat. Bila terlalu sering, mereka menghindar.</small>',{uang:3,percaya:-6},'Senyum mereka memudar.']]]];
 const LEVEL=['Belum mengenal','Terbuka','Beribadah','Bertumbuh','Melayani'];
+// meminta uang di rumah jemaat: makin sering, makin besar harganya
+function mintaKhusus(i){
+ const f=S.fam[i],F=FAM[i];f.minta=(f.minta||[]).filter(h=>S.hari-h<28);f.minta.push(S.hari);
+ const n=f.minta.length;let t='';
+ if(n>1)effect({percaya:-2*(n-1)});
+ if(f.iman>0&&rnd()<Math.min(1,0.35+0.25*(n-1))){f.iman--;t+=`<br><br>⭐ ${F.n} kehilangan satu bintang. Mereka merasa dijadikan sumber dana. <b>${LEVEL[f.iman]}</b>`;S.kabar.push(`${F.n} merasa gembalanya datang demi uang.`)}
+ if(n>=3){f.hindar=S.hari+7*n;t+=`<br><br>🚪 Terlalu sering meminta. ${F.n} mulai menghindar dari Anda sampai ${hariKe(f.hindar)}.`}
+ else if(n===2)t+='<br><br><small>Ini kedua kalinya dalam sebulan. Sekali lagi, dan mereka akan menghindar.</small>';
+ return t;
+}
 
 // ---------- keadaan ----------
 let S;
@@ -145,6 +161,7 @@ function newGame(){
  for(let y=11;y<=16;y++)for(let x=9;x<=15;x++){S.floor[key(x,y)]=1;if(x===9||x===15||y===11||y===16)S.obj[key(x,y)]='dinding'}
  S.obj[key(12,16)]='pintu';S.obj[key(12,12)]='mimbar';S.obj[key(9,13)]='jendela';S.obj[key(15,13)]='jendela';
  for(const x of [10,11,13,14])for(const y of [14,15])S.obj[key(x,y)]='kursi';
+ pulihMusafir();
 }
 const plotAt=(x,y)=>PLOTS.find(p=>x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h);
 const owned=(x,y)=>{const p=plotAt(x,y);return p&&S.owned.includes(p.id)};
@@ -164,6 +181,8 @@ function path(sx,sy,tx,ty){
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=key(nx,ny);if(!(k in prev)&&walkable(nx,ny)){prev[k]=key(x,y);q.push([nx,ny])}}}
  return null;
 }
+const diPanggung=id=>Object.entries(S.obj).filter(([k,o])=>o===id&&S.floor[k]===4&&jenisTanah(...k.split(',').map(Number))==='gereja').length;
+const bandMain=()=>diPanggung('drum')>=1&&diPanggung('gitar')+diPanggung('bass')+diPanggung('keyboard')>=1;
 const count=id=>[...Object.entries(S.obj),...Object.entries(S.atas||{})].filter(([k,o])=>o===id&&jenisTanah(...k.split(',').map(Number))==='gereja').length;
 const seats=()=>Object.entries(S.obj).reduce((t,[k,o])=>t+(S.floor[k]&&jenisTanah(...k.split(',').map(Number))==='gereja'?B[o].seat||0:0),0);
 const jemaat=()=>S.fam.reduce((t,f,i)=>t+(f.iman>=2?FAM[i].size*3-(f.wafat||0)+(f.tambah||0):0),0)+S.warga.filter(w=>w.tahap>=3&&!w.pergi).length+Math.floor((S.anak||0)/2)+(S.posJemaat||0)+(S.menetap||0)-(S.pergiFas||0)+kategoriJemaat();
@@ -235,12 +254,22 @@ function tawaranJanji(){
  let hari=S.hari+1+Math.floor(rnd()*2);if(hari%7===0)hari++;
  return{i:kenal[Math.floor(rnd()*kenal.length)][1],hari,slot:Math.floor(rnd()*3)};
 }
+// meja anak: tiap meja memuat 3 anak. Di hari Minggu meja itu terisi; dua anak dihitung satu jemaat
+function isiMejaAnak(){
+ const meja=hitung('mejaanak'),guru=S.tim.some(m=>m.ada&&m.tugas==='minggu');
+ if(meja<=0){S.anak=0;return}
+ // anak datang bersama keluarga: makin besar jemaat dewasa, makin penuh meja
+ const dewasa=Math.max(0,jemaat()-(S.anak||0)-(S.posJemaat||0)),kap=Math.min(meja*3,3+Math.floor(dewasa/2));
+ S.anak=Math.min(kap,Math.max(S.anak||0,Math.min(kap,meja*2)));
+ if(S.anak<kap)S.anak=Math.min(kap,S.anak+(guru?2:1));
+}
 function sunday(){
- const ada=jemaat()-(S.posJemaat||0),kur=seats(),mimbar=count('mimbar')>0,hadir=Math.min(ada,kur),r=[];
+ isiMejaAnak();
+ const ada=jemaat()-(S.posJemaat||0),kur=seats()+Math.min(S.anak||0,hitung('mejaanak')*3),mimbar=count('mimbar')>0,hadir=Math.min(ada,kur),r=[];
  let bonus=Math.min(count('speaker'),2)+Math.min(count('piano'),1)+Math.min(count('ac'),2)+Math.min(count('salib'),1);
  const offer=Math.round(hadir*0.18*(0.5+S.percaya/100)*10)/10,cost=Math.round((1.5+count('ac')*0.25+S.owned.filter(id=>S.milik[id]!=='pribadi').length*0.5)*10)/10; // biaya operasional mingguan: separuh dari semula
  S.uang=Math.round((S.uang+offer-cost)*10)/10;
- r.push(`Hadir ${hadir} dari ${ada} jemaat. Kursi tersedia: ${kur}.`,`Persembahan ${offer} juta, biaya ${cost} juta.`);
+ r.push(`Hadir ${hadir} dari ${ada} jemaat. Tempat duduk: ${kur}.`,`Persembahan ${offer} juta, biaya ${cost} juta.`);
  if(!mimbar){r.push('Tidak ada mimbar. Ibadah terasa tanpa pusat pada Firman.');S.dalam-=4}
  if(ada>kur){r.push(`${ada-kur} orang tidak mendapat kursi.`);S.percaya-=4}
  S.dalam+=[-6,-2,4,6][S.siap];
@@ -251,14 +280,14 @@ function sunday(){
  if(!S.rumah){S.keluarga-=8;r.push('Sepekan penuh tanpa waktu untuk keluarga.')}
  S.dalam-=Math.max(0,Math.round((S.dalam-45)/6));
  S.siap=0;S.rapat=0;S.rehat=0;S.rumah=0;
- if(hadir&&bonus){S.percaya+=Math.min(bonus,3)}
+ if(hadir&&(bonus||bandMain())){S.percaya+=Math.min(bonus,3)+(bandMain()?1:0)}
  if(S.gelap&&rnd()<0.12){S.gelap=0;effect({percaya:-20});r.push('Pemakaian kas untuk diri sendiri terbongkar.')}
  S.warga.forEach((w,i)=>{if(w.tahap===3&&S.hari-w.hari>14){w.tahap=2;w.tindak=0;r.push(`${WARGA[i].n} mundur karena tidak ada yang mendampingi.`)}});
  if(S.uang<0){r.push('Kas minus. Tagihan tertunda.');S.percaya-=5}
  S.fam.forEach((f,i)=>{
   const lama=S.hari-f.hari;
-  if(f.iman>0&&lama>14){f.iman--;f.hari=S.hari;r.push(`⭐ ${FAM[i].n} kehilangan satu bintang karena lama tidak dikunjungi (${lama} hari). Kini: ${LEVEL[f.iman]}.`);S.kabar.push(`${FAM[i].n} merasa dilupakan.`)}
-  else if(f.iman>0&&lama>=8)r.push(`${FAM[i].n} sudah ${lama} hari tidak dikunjungi. Bila lewat 2 pekan, bintangnya berkurang.`);
+  if(f.iman>0&&lama>=12){f.iman--;f.hari=S.hari-5;r.push(`⭐ ${FAM[i].n} kehilangan satu bintang karena lama tidak dikunjungi (${lama} hari). Kini: ${LEVEL[f.iman]}. Bintang di rumah mereka ikut padam.`);S.kabar.push(`${FAM[i].n} merasa dilupakan.`)}
+  else if(f.iman>0&&lama>=6)r.push(`${FAM[i].n} sudah ${lama} hari tidak dikunjungi. Bila lewat 12 hari, bintangnya berkurang.`);
  });
  S.did={};effect({});return{hadir,r};
 }
@@ -268,7 +297,7 @@ function sleep(){
  // pemulihan saat tidur bergantung pada keadaan rumah
  S.energi=clamp(S.energi+30+bantu+Math.round(S.keluarga/4)+S.rumahLevel*4,0,S.maxE);
  effect({keluarga:-1});
- const lewat=cekLewat();
+ const lewat=cekLewat();lewat.push(...urusMusafir());
  let sun=null;
  if(S.hari%7===0){sun=sunday();pakai('Ibadah Minggu',Math.min(15,S.energi))}
  for(const h in S.agenda)if(h<S.hari-13)delete S.agenda[h];
@@ -291,6 +320,56 @@ const WARGA=[
  W_('Daeng Tola','#a8782a','tanya',['Duduk dulu, Nak. Ada yang mau saya tanyakan.'],1),
  W_('Kevin','#555e6e','tanya',['Saya dulu rajin ke gereja. Dulu.'],1)
 ];
+const WARGA_TETAP=WARGA.length;
+// pendatang: singgah di kota hanya beberapa pekan. Setelah itu mereka pergi, dengan atau tanpa mendengar Injil.
+const MUSAFIR=[
+ W_('Bang Ical (musafir)','#d0803a','terbuka',['Baru dua hari di kota ini. Ramai, ya.','Saya cuma singgah. Habis ini lanjut lagi.']),
+ W_('Bu Yanti (pelancong)','#c05a8a','terbuka',['Kota Anda cantik. Sayang saya tidak lama di sini.','Anak saya menunggu di kampung.']),
+ W_('Pak Gerry (pekerja proyek)','#587c98','cuek',['Proyek jembatan. Habis kontrak, saya pergi.','Capek. Maaf, mau cari makan.']),
+ W_('Dewi (backpacker)','#2f9a70','tanya',['Saya suka bertanya soal iman orang. Boleh?'],1),
+ W_('Om Frans (pedagang keliling)','#9a7a2a','keras',['Jualan saya cepat laku, Pak. Jangan ganggu.','Saya pernah kecewa dengan orang gereja.']),
+ W_('Rani (mahasiswi KKN)','#7a58c0','terbuka',['Kami KKN di sini sebulan. Lucu, ya, kota ini.','Kadang saya rindu rumah.']),
+ W_('Pak Ujang (sopir truk)','#6a6a52','cuek',['Cuma lewat, Pak. Bongkar muat dulu.','Istri saya sakit di Jawa. Saya belum bisa pulang.']),
+ W_('Kak Mei (perantau)','#d06a6a','terbuka',['Baru pindah kerja. Belum kenal siapa-siapa.','Di kota ini saya sendirian.']),
+ W_('Pak Simon (peziarah)','#4a8a98','tanya',['Saya berkeliling mencari jawaban. Anda punya?'],1),
+ W_('Lisa (turis)','#e0a030','terbuka',['Foto di dermaga itu bagus sekali!','Minggu depan saya sudah pulang.'])
+];
+function wargaKosong(){return{pergi:false,ingat:[],kenal:0,tahap:0,sapa:0,tutup:0,injil:0,tindak:0,hari:0,beri:0,benar:0,soal:0}}
+// daftar warga disusun ulang dari simpanan: yang tetap lebih dulu, lalu pendatang yang pernah singgah
+function pulihMusafir(){
+ WARGA.length=WARGA_TETAP;const d=(S&&S.musDef)||{};
+ Object.keys(d).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k===WARGA.length)WARGA.push(d[k])});
+ if(S)while(S.warga.length<WARGA.length)S.warga.push(wargaKosong());
+}
+function urusMusafir(){
+ const out=[],d=S.musDef=S.musDef||{};
+ for(const k in d){
+  const i=+k,w=S.warga[i];if(!w||w.pergi)continue;
+  const sisa=d[k].sampai-S.hari,n=d[k].n.replace(/ \(.*\)/,'');
+  if(sisa<=0){
+   w.pergi=true;
+   if(w.tahap>=3){effect({dalam:3});out.push(`🛫 ${n} percaya kepada Kristus sebelum berangkat. Anda menitipkan kabarnya kepada gereja di kota asalnya.`)}
+   else if(w.tahap>=2||w.injil>=1){effect({dalam:1});out.push(`🛫 ${n} meninggalkan kota sambil membawa Injil yang Anda ceritakan. Benihnya kini bukan di tangan Anda.`)}
+   else{effect({dalam:-1});out.push(`🛫 ${n} meninggalkan kota ${w.kenal>0?'tanpa pernah sempat mendengar Injil dari Anda':'tanpa pernah Anda sapa'}. Kesempatannya tidak akan datang lagi.`)}
+  }else if(sisa===7||sisa===3||sisa===1)out.push(`⏳ ${n} meninggalkan kota ${sisa} hari lagi.`);
+ }
+ if(S.hari>=8&&S.hari%7===1){
+  const aktif=Object.keys(d).filter(k=>S.warga[k]&&!S.warga[k].pergi);
+  if(aktif.length<3&&rnd()<0.8){
+   const dipakai=aktif.map(k=>d[k].n),pool=MUSAFIR.filter(m=>!dipakai.includes(m.n));
+   const banyak=aktif.length<2&&rnd()<0.35?2:1;
+   for(let b=0;b<banyak&&pool.length;b++){
+    const m=pool.splice(Math.floor(rnd()*pool.length),1)[0],lama=[7,14,14,28,28,42][Math.floor(rnd()*6)];
+    let idx=Object.keys(d).map(Number).find(k=>S.warga[k]&&S.warga[k].pergi);
+    const def={...m,sampai:S.hari+lama,tiba:S.hari};
+    if(idx==null){idx=WARGA.length;WARGA.push(def);S.warga.push(wargaKosong())}else{WARGA[idx]=def;S.warga[idx]=wargaKosong()}
+    d[idx]=def;
+    out.push(`🧳 Pendatang baru di kota: ${m.n}. Ia hanya singgah ${lama/7} pekan.`);
+   }
+  }
+ }
+ return out;
+}
 // [pertanyaan, petunjuk bila sudah belajar, [jawaban, nilai, tanggapan]]
 const TANYA=[
  ['"Kalau Tuhan baik dan berkuasa, mengapa ada penderitaan?"','Jangan cepat menjelaskan. Salib menunjukkan Allah yang ikut menderita.',[
@@ -334,7 +413,7 @@ const TANYA=[
   ['"Orang baik pasti masuk surga."',-1,'"Lalu salib untuk apa?"'],
   ['"Itu urusan Tuhan, saya tidak mau jawab."',0,'"Hmm."']]]
 ];
-const wargaBaru=()=>WARGA.map(()=>({pergi:false,ingat:[],kenal:0,tahap:0,sapa:0,tutup:0,injil:0,tindak:0,hari:0,beri:0,benar:0,soal:0}));
+const wargaBaru=()=>WARGA.slice(0,WARGA_TETAP).map(()=>wargaKosong());
 const petobat=()=>S.warga.filter(w=>w.tahap>=4).length;
 const waspada=()=>S.waspada>S.hari;
 function ngobrol(i){
@@ -541,6 +620,7 @@ const KATEGORI={
  bangunan:['🧱 Bangunan',['lantai','ubin','karpet','dinding','jendela','pintu']],
  furnitur:['🪑 Furnitur',['kursi','kursiempuk','bangku','mimbar','meja','mejaanak','rak','etalase','sofa','ranjang']],
  elektronik:['🔌 Elektronik',['ac','kipas','proyektor','videotron','speaker','piano','tv','lampu']],
+ musik:['🎸 Musik',['panggung','drum','gitar','bass','keyboard','mic']],
  taman:['🌳 Hiasan',['salib','pohon','bunga','mancur','kolam','mobil']]
 };
 const KHUSUS_PRIBADI=['ranjang','tv','kolam','mobil','lampu'];
@@ -629,7 +709,7 @@ const HIDUP={
  pamit:{n:'perpisahan',t:'akan pindah ke kota lain',hadir:{percaya:2,dalam:2},lewat:-2}
 };
 function kejadianBaru(jenis,wi){
- const ada=WARGA.map((_,i)=>i).filter(i=>!S.warga[i].pergi);
+ const ada=WARGA.map((_,i)=>i).filter(i=>i<WARGA_TETAP&&!S.warga[i].pergi);
  if(!ada.length)return;
  const i=wi??ada[Math.floor(rnd()*ada.length)];
  const kunci=Object.keys(HIDUP);let j=jenis||kunci[Math.floor(rnd()*kunci.length)];
@@ -718,14 +798,17 @@ function timPekanan(r){
 Object.assign(B,{
  mejaanak:{n:'Meja anak',p:2,solid:1},etalase:{n:'Etalase kantin',p:6,solid:1},mancur:{n:'Air mancur',p:8,solid:1}
 });
+Object.assign(B,{
+ panggung:{n:'Panggung',p:1.2,floor:4},
+ drum:{n:'Drum',p:14,solid:1},gitar:{n:'Gitar listrik',p:8,solid:1},bass:{n:'Gitar bass',p:8,solid:1},keyboard:{n:'Keyboard',p:10,solid:1},mic:{n:'Mikrofon',p:1.5,solid:1}
+});
 // semua harga di tab Bangun dipangkas separuh, setelah SEMUA barang terdaftar
 for(const k in B)B[k].p=Math.max(0.1,Math.round(B[k].p*5)/10);
 B.ac.atas=1;B.speaker.atas=1;
 function bangunanPekanan(r){
  const taman=hitung('pohon')+hitung('bunga')+hitung('mancur')*3;
  if(taman>=6){const ada=S.warga.filter(w=>!w.pergi&&w.kenal<4);if(ada.length){ada[Math.floor(rnd()*ada.length)].kenal++;r.push('Seorang warga singgah di taman gereja dan mulai akrab.')}}
- if(S.anak)r.push(`Sekolah Minggu: ${S.anak} anak.`);
- if(!S.tim.some(m=>m.ada&&m.tugas==='minggu')&&S.anak){S.anak=Math.floor(S.anak/2);r.push('Anak-anak berkurang karena tidak ada guru.')}
+ if(S.anak)r.push(`🧒 Meja anak terisi ${S.anak} anak (dua anak dihitung satu jemaat).${S.tim.some(m=>m.ada&&m.tugas==='minggu')?'':' Tanpa guru Sekolah Minggu, jumlahnya hanya bertahan di batas dasar.'}`);
 }
 // ----- keadaan tambahan dan sambungan -----
 function ekstra(){return{alur:FAM.map(()=>({n:'a',due:1,sejak:1,ingat:[]})),kabar:[],milik:{},jamu:0,undang:0,budi:0,musim:null,hidup:null,tamu:0,tim:timBaru(),anak:0,tertib:0,cat:0,atap:0,sapaan:{},suara:1}}
@@ -1574,10 +1657,18 @@ const kosterAktif=()=>{const m=S.staf&&S.staf.koster;return m&&m.semangat>=45&&S
 KELUHAN.berantakan={n:'Gereja berantakan',min:61,kurang:j=>j>60&&kosterAktif()<butuhKoster(),t:'{PakN}, bangkunya berserakan, sampah menumpuk, toiletnya kotor. Siapa yang mengurus gedung ini? Jemaat sudah banyak.',saran:j=>`Rekrut koster di tab 🧑‍💼 Staf. Makin luas gedung, makin banyak koster yang dibutuhkan (1 koster per 50 petak lantai). Gedung seluas ${luasGedung()} petak butuh ${butuhKoster()} koster, sekarang ${kosterAktif()} aktif.`};
 const orangKeluh=id=>PENGELUH[Object.keys(KELUHAN).indexOf(id)%PENGELUH.length];
 const ucapKeluh=id=>`<span class="balon"><em>${orangKeluh(id)}</em>${KELUHAN[id].t}</span>`;
+// orang yang pindah berarti keluarga yang kurang terawat: bintang di peta ikut turun
+function bintangKarenaPergi(v){
+ const calon=S.fam.map((f,i)=>[f,i]).filter(([f])=>f.iman>=2).sort((a,b)=>(b[0].iman>=3)-(a[0].iman>=3)||(S.hari-b[0].hari)-(S.hari-a[0].hari));
+ for(const [f,i] of calon.slice(0,Math.max(1,Math.round(v/8)))){
+  if(f.iman===2)S.pergiFas=Math.max(0,(S.pergiFas||0)-v);
+  f.iman--;S.kabar.push(`${FAM[i].n} ikut menjauh. Bintang mereka berkurang.`);
+ }
+}
 // paling banyak empat dari sepuluh orang yang bisa pindah karena fasilitas
 function orangPindah(k,n){
  const maks=Math.floor((jemaat()+(S.pergiFas||0))*0.4)-(S.pergiFas||0),v=Math.max(0,Math.min(n,maks,jemaat()));
- S.pergiFas=(S.pergiFas||0)+v;k.pergi=(k.pergi||0)+v;return v;
+ S.pergiFas=(S.pergiFas||0)+v;k.pergi=(k.pergi||0)+v;if(v>0)bintangKarenaPergi(v);return v;
 }
 // keluhan yang sudah dijawab dengan perbaikan: sebagian yang pergi kembali
 // riwayat suara jemaat: setiap keluhan yang sudah ditanggapi tersimpan sebagai catatan, tidak hilang
@@ -1822,7 +1913,7 @@ const KAT={
   sisi:(k,r)=>{if(k.anggota>=6)effect({percaya:1});if(k.anggota>=10&&k.pekan%2===0){S.menetap=(S.menetap||0)+1;r.push('Seorang orang tua ikut menetap karena anaknya senang datang.')}}},
  remaja:{n:'Ibadah Remaja',ikon:'🎧',seg:'remaja sekolah',min:15,biaya:4,rawat:0.5,butuh:'speaker atau proyektor, dan 10 kursi',ok:()=>(count('speaker')>=1||count('proyektor')>=1)&&seats()>=10,
   efek:'Kedalaman iman naik tiap pekan.',sisi:()=>effect({dalam:1})},
- pemuda:{n:'Ibadah Pemuda dan Mahasiswa',ikon:'🎸',seg:'mahasiswa dan pemuda',min:20,biaya:6,rawat:1,butuh:'speaker, serta piano atau proyektor',ok:()=>count('speaker')>=1&&(count('piano')>=1||count('proyektor')>=1),
+ pemuda:{n:'Ibadah Pemuda dan Mahasiswa',ikon:'🎸',seg:'mahasiswa dan pemuda',min:20,biaya:6,rawat:1,butuh:'speaker, serta piano, proyektor, atau band di panggung (drum dan satu gitar/bass/keyboard)',ok:()=>count('speaker')>=1&&(count('piano')>=1||count('proyektor')>=1||bandMain()),
   efek:'Pengunjung baru +2 tiap pekan dan kedalaman naik.',sisi:()=>{S.tamu+=2;effect({dalam:1})}},
  perempuan:{n:'Persekutuan Kaum Ibu',ikon:'🌷',seg:'kaum ibu',min:12,biaya:3,rawat:0.3,butuh:'1 meja dan 8 kursi',ok:()=>count('meja')>=1&&seats()>=8,
   efek:'Keluarga yang lama tidak dikunjungi tersentuh. Kepercayaan naik.',
@@ -2126,7 +2217,7 @@ function acaraHariModal(i){
  const pj=S.proyek,{hadir,absen,skor,tier,P}=hitungAcara();
  modal(`🤝 ${P.n}<small>Hari yang dijanjikan. Memimpin: 20 energi, 1 waktu</small>`,
   `Peserta yang siap: ${hadir.map(x=>x.n).join(', ')||'tidak ada'}.${absen?`<br>${absen} peserta berhalangan karena terlalu lelah.`:''}<br><br>Perkiraan hasil: ${['sederhana','baik','sangat berkesan'][tier]}.`,
-  [[`Pimpin acara<small>${!bisa(20)?'🔒 '+(S.slot>=3?'Hari sudah larut':'Energi kurang'):'Anda dan para peserta turun bersama'}</small>`,()=>setTimeout(()=>{const h=jalankanAcara();if(h)note(P.n,h)}),!bisa(20)],
+  [[`Pimpin acara<small>20 energi, 1 waktu. ${!bisa(20)?'🔒 '+(S.slot>=3?'Hari sudah larut':'Energi kurang'):'Anda dan para peserta turun bersama'}</small>`,()=>setTimeout(()=>{const h=jalankanAcara();if(h)note(P.n,h)}),!bisa(20)],
    [`Pilihan biasa di ${TEMPAT[i].n}`,()=>setTimeout(()=>_tempatModal(i))],['Nanti dulu',null]]);
 }
 function kabarDaerahModal(){
@@ -2929,10 +3020,10 @@ ekstra=function(){return{..._ekstraG(),disambut:[],festHariIni:null}};
 // ---------- tampilan ----------
 if(typeof document!=='undefined'){
 const $=id=>document.getElementById(id),c=$('c');let g=c.getContext('2d');
-let kat='furnitur',scale=3,cam={x:0,y:0},walk=[],goal=null,step=0,mode='jalan',tool='kursi',crowd=[],crowdUntil=0,drag=null,pan={x:0,y:0},dir=1,tm=0;
+let kat='furnitur',scale=3,cam={x:0,y:0},walk=[],goal=null,step=0,mode='jalan',tool='kursi',crowd=[],anakCrowd=[],crowdUntil=0,drag=null,pan={x:0,y:0},dir=1,tm=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.fam&&x.fam.length===FAM.length)S=x}catch(e){}
-const fresh=!S;if(!S)newGame();else{S={...BARU(),...S};S.warga.forEach(w=>{w.ingat=w.ingat||[];w.pergi=!!w.pergi});S.fam.forEach(f=>f.beri=f.beri||0);while(S.alur.length<FAM.length)S.alur.push({n:'a',due:S.hari,sejak:S.hari,ingat:[]});migrasiPeta()}
+const fresh=!S;if(!S)newGame();else{S={...BARU(),...S};S.warga.forEach(w=>{w.ingat=w.ingat||[];w.pergi=!!w.pergi});pulihMusafir();S.fam.forEach(f=>f.beri=f.beri||0);while(S.alur.length<FAM.length)S.alur.push({n:'a',due:S.hari,sejak:S.hari,ingat:[]});migrasiPeta()}
 function resize(){scale=clamp(Math.floor(Math.min(innerWidth,innerHeight)/(12*T)),2,3);c.width=Math.ceil(innerWidth/scale);c.height=Math.ceil(innerHeight/scale);g.imageSmoothingEnabled=false}
 addEventListener('resize',resize);resize();
 const R=(col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
@@ -2959,6 +3050,11 @@ function barang(id,x,y){
   case'mimbar':R('#784828',x+2,y+3,12,3);R('#b87038',x+4,y+6,8,10);R('#f2e6c4',x+7,y+8,2,6);R('#f2e6c4',x+6,y+9,4,2);R('#fff',x+5,y+1,6,2);break;
   case'salib':R('#905830',x+6,y,4,16);R('#905830',x+2,y+4,12,4);break;
   case'piano':R('#1d1d22',x,y+3,16,10);R('#fff',x+1,y+9,14,3);for(let i=2;i<15;i+=3)R('#222',x+i,y+9,1,2);R('#1d1d22',x+1,y+13,2,3);R('#1d1d22',x+13,y+13,2,3);break;
+  case'drum':R('#f0c030',x,y+1,5,1);R('#a88418',x+2,y+2,1,6);R('#f0c030',x+11,y+1,5,1);R('#a88418',x+13,y+2,1,6);R('#e8e8f0',x+3,y+4,4,3);R('#d84850',x+4,y+5,2,1);R('#e8e8f0',x+9,y+4,4,3);R('#d84850',x+10,y+5,2,1);R('#e8e8f0',x+2,y+8,12,7);R('#b02830',x+3,y+9,10,5);R('#601018',x+6,y+10,4,3);R('#555',x+3,y+15,2,1);R('#555',x+11,y+15,2,1);break;
+  case'gitar':R('#333',x+6,y,4,2);R('#784828',x+7,y+2,2,7);R('#d83038',x+3,y+9,9,6);R('#d83038',x+5,y+7,5,3);R('#a01820',x+3,y+14,9,1);R('#f8f8f8',x+6,y+10,4,1);R('#222',x+7,y+12,2,1);R('#e8c838',x+11,y+11,1,1);break;
+  case'bass':R('#333',x+6,y,4,2);R('#584030',x+7,y+2,2,8);R('#2858a8',x+3,y+9,9,6);R('#2858a8',x+5,y+7,5,3);R('#183870',x+3,y+14,9,1);R('#f8f8f8',x+6,y+10,4,1);R('#222',x+7,y+12,2,1);R('#c8c8d0',x+9,y+11,1,1);break;
+  case'keyboard':R('#555',x+2,y+13,2,3);R('#555',x+12,y+13,2,3);R('#1d1d22',x,y+5,16,8);R('#58c8f8',x+2,y+6,5,2);R('#e8c838',x+9,y+6,1,1);R('#e85048',x+11,y+6,1,1);R('#fff',x+1,y+9,14,3);for(let i=3;i<14;i+=2)R('#222',x+i,y+9,1,2);break;
+  case'mic':R('#999',x+6,y+1,4,4);R('#333',x+6,y+5,4,2);R('#444',x+7,y+7,2,7);R('#444',x+4,y+14,8,1);R('#444',x+6,y+13,4,1);break;
   case'speaker':R('#222',x+3,y+1,10,15);R('#777',x+6,y+3,4,3);R('#999',x+5,y+8,6,6);R('#333',x+7,y+10,2,2);break;
   case'rak':R('#905830',x+1,y,14,16);for(let r=0;r<3;r++){const cs=['#b5493a','#3f6fa8','#6a8f3c','#c98a2c'];for(let i=0;i<4;i++)R(cs[(i+r)%4],x+3+i*3,y+2+r*5,2,3)}break;
   case'meja':R('#e09848',x+1,y+5,14,4);R('#905830',x+2,y+9,2,6);R('#905830',x+12,y+9,2,6);break;
@@ -3001,6 +3097,7 @@ function ubinAir(f){return simpan('a'+f,()=>buat(16,16,()=>{
 function ubinPasir(){return simpan('ps',()=>buat(16,16,()=>{R('#f4e4a8',0,0,16,16);for(const [x,y] of [[3,2],[12,6],[6,11],[1,14]])R('#dcc47c',x,y,2,1)}))}
 function ubinLantai(f){return simpan('l'+f,()=>buat(16,16,()=>{
  if(f===1){R('#f0b868',0,0,16,16);for(let y=0;y<16;y+=4){R('#c88840',0,y+3,16,1);R('#fcd090',0,y,16,1);R('#c88840',(y%8?4:11),y,1,3)}}
+ else if(f===4){R('#9a5a30',0,0,16,16);for(let y=0;y<16;y+=4){R('#7c4424',0,y+3,16,1);R('#b87440',0,y,16,1);R('#7c4424',(y%8?5:12),y,1,3)}R('#d89858',0,0,16,1);R('#5c3018',0,14,16,2)}
  else if(f===2){R('#e8f0f8',0,0,16,16);R('#c0d4e8',0,0,8,8);R('#c0d4e8',8,8,8,8);R('#fff',1,1,2,1);R('#fff',9,9,2,1)}
  else{R('#d84858',0,0,16,16);R('#f06878',2,2,12,12);R('#d84858',4,4,8,8);R('#f8c848',7,7,2,2)}
 }))}
@@ -3049,6 +3146,56 @@ const arahDari=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):dy<0?1:0;
 const ciriWarga=n=>(/^(Bu|Kak|Mama|Ibu)/.test(n)?'w':'')+(/^(Om|Daeng)/.test(n)?'t':'')+(/Basri|Joko|Tola|Rahmat/.test(n)?'s':'');
 // ----- barang -----
 // videotron: tipis dan sangat lebar seperti layar bioskop (tiga petak)
+// air mancur bertingkat tiga, bergerak
+function airMancur(f){
+ // kolam bawah
+ oval('#5c6874',20,31,19,5);oval('#c8d4dc',20,29,19,5);oval('#e8f0f4',20,28,18,4);oval('#3fa9d8',20,28,16,3);oval('#7fd4f4',20,28,12,2);
+ for(const [x,y] of [[8,28],[28,29],[14,30],[24,27]]){R('#bff0ff',x+((f+x)%3),y,3,1)}
+ R('#f0c040',2,29,2,1);R('#f0c040',36,29,2,1);R('#f0c040',9,33,2,1);R('#f0c040',29,33,2,1);
+ // tiang dan mangkuk tengah
+ R('#b8c4cc',17,19,6,9);R('#e0e8ee',17,19,2,9);R('#8c98a4',21,19,2,9);R('#f0c040',16,26,8,1);
+ oval('#8c98a4',20,20,12,3);oval('#d8e2e8',20,19,12,3);oval('#4fb8e8',20,19,10,2);oval('#9ae0f8',20,19,7,1);R('#f0c040',9,19,1,1);R('#f0c040',30,19,1,1);
+ // tiang atas dan mangkuk kecil
+ R('#c8d4dc',18,10,4,9);R('#f0f6fa',18,10,1,9);R('#f0c040',17,16,6,1);
+ oval('#a8b4bc',20,11,7,2);oval('#e8f0f4',20,10,7,2);oval('#4fb8e8',20,10,5,1);
+ // puncak emas
+ R('#f0c040',19,5,2,5);R('#fff0a0',19,5,1,5);oval('#f8d848',20,4,2,2);R('#fff8c8',19,3,1,1);
+ // semburan air, bergerak
+ for(const sisi of [-1,1]){
+  for(let k=0;k<5;k++){const t=((k+f/3)%5)/5,x=Math.round(20+sisi*(1+10*t)),y=Math.round(6-5*t+15*t*t);R(k%2?'#bff0ff':'#e8fbff',x,y,1,2)}
+  for(let k=0;k<5;k++){const t=((k+f/3)%5)/5,x=Math.round(20+sisi*(10+8*t)),y=Math.round(19-3*t+12*t*t);R(k%2?'#bff0ff':'#e8fbff',x,y,1,2)}
+ }
+ for(let k=0;k<4;k++){const y=Math.round(1+((k*2.5+f*0.8)%9));R('#e8fbff',20,y,1,2)}
+ // percikan di dasar
+ for(const x of [4,10,31,35])R((f+x)%2?'#e8fbff':'#9ae0f8',x,26+(f+x)%2,1,1);
+}
+// mobil sport mewah di atas panggung pajang, lengkap dengan kilau
+function mobilSport(f){
+ const body='#d02030',terang='#ff6878',gelap='#8c1020',hitam='#16161c',emas='#f0c040';
+ // panggung pajang marmer bertepi emas
+ oval('#2a2a38',20,24,19,3);oval(emas,20,22,19,3);oval('#f4eee0',20,22,17,2);oval('#d8cfba',20,23,12,1);
+ R('#58e0ff',14,19,13,1);
+ // spoiler belakang
+ R('#58585c',3,5,9,1);R(hitam,3,6,9,1);R(hitam,5,7,1,4);R(hitam,10,7,1,4);
+ // kabin
+ R(body,19,7,7,1);R(terang,19,7,7,1);
+ R(body,17,8,11,1);R('#243a58',18,8,9,1);R('#8ac8f0',19,8,2,1);
+ R(body,14,9,17,1);R('#243a58',17,9,11,1);R(terang,14,9,3,1);
+ // bodi memanjang
+ R(body,10,10,24,1);R(terang,12,10,20,1);
+ R(body,4,11,34,1);R(terang,7,11,27,1);
+ R(body,3,12,36,1);
+ R(body,3,13,36,1);R(emas,9,13,29,1);
+ R(gelap,3,14,36,1);R(hitam,5,15,32,1);
+ // lampu, intake, knalpot, sayap depan
+ R('#fff8c0',35,12,3,1);R('#80e0ff',37,11,1,1);R('#ff9a20',34,13,2,1);R(hitam,36,15,3,1);
+ R('#ff2840',3,12,1,2);R('#ff2840',4,11,2,1);R('#aab0b8',2,14,2,1);
+ R(hitam,19,13,6,2);R('#505058',20,13,4,1);
+ // roda emas, bulat
+ for(const cx of [11,31]){oval(hitam,cx,16,3,3);oval(emas,cx,16,2,2);R('#fff8c8',cx-1,15,1,1);R(hitam,cx,16,1,1);R('#ff2840',cx+2,14,1,2)}
+ // kilau berkedip
+ [[3,3],[37,5],[21,2],[39,17]].forEach(([x,y],i)=>{if((f+i)%3===0){R('#ffffff',x,y,1,1);R('#fff4b0',x-1,y,3,1);R('#fff4b0',x,y-1,1,3)}});
+}
 function layarLebar(x,y){
  R('#0c0c10',x,y+1,50,11);R('#3a3a44',x,y+1,50,1);R('#1a1a22',x,y+11,50,1);
  for(let i=0;i<48;i++){const t=i/47;R(t<0.34?'#2a58c8':t<0.67?'#3a70e0':'#2a58c8',x+1+i,y+2,1,9)}
@@ -3057,8 +3204,10 @@ function layarLebar(x,y){
  R('#ffffff40',x+2,y+3,16,1);
  R('#58586a',x+1,y+12,3,1);R('#58586a',x+46,y+12,3,1);
 }
-function sprite(id,x,y,rot){
+function sprite(id,x,y,rot,besar){
  if(id==='dinding'||id==='jendela'){barang(id,x,y);return}
+ if(besar&&id==='mancur'){const f=Math.floor(Date.now()/160)%3;g.drawImage(simpan('mc'+f,()=>tepi(buat(40,36,()=>airMancur(f)))),x-13,y-21);return}
+ if(besar&&id==='mobil'){const f=Math.floor(Date.now()/240)%3,im=simpan('mb'+f,()=>tepi(buat(40,29,()=>mobilSport(f))));if(rot){g.save();g.translate(x+8,y+8);g.rotate(rot*Math.PI/2);g.drawImage(im,-21,-23);g.restore()}else g.drawImage(im,x-13,y-15);return}
  if(id==='pohon'){oval('#00000038',x+8,y+15,8,2);g.drawImage(pohonBesar(0),x-4,y-11);return}
  if(id==='videotron'){g.drawImage(simpan('bvtlebar',()=>tepi(buat(52,14,()=>layarLebar(0,0)))),x-18,y+1);return}
  const im=simpan('b'+id,()=>tepi(buat(16,16,()=>barang(id,0,0))));
@@ -3171,7 +3320,7 @@ function draw(){
  for(let y=Math.max(0,Math.floor(cam.y/T)-1);y<H&&(y-1)*T-cam.y<c.height;y++)for(let x=A.x0;x<A.x1;x++)
   if(tepiPohon(x,y)&&!road(x,y)){const px=x*T-cam.x,py=y*T-cam.y;if(px>-T*2&&px<c.width+T)items.push([y*T+8,()=>g.drawImage(pohonBesar(acak_(x,y)%2),px-4,py-12)])}
  for(const P of TEMPAT)if(P.a===kini)items.push([(P.y+2)*T,()=>bangunanDaerah(P)]);
- if(kini===0)for(const [k,o] of Object.entries(S.obj)){const [x,y]=k.split(',').map(Number);items.push([y*T+(B[o].seat?0:1),()=>{const px=x*T-cam.x,py=y*T-cam.y;sprite(o,px,py,(S.rot||{})[k]||0);
+ if(kini===0)for(const [k,o] of Object.entries(S.obj)){const [x,y]=k.split(',').map(Number);items.push([y*T+(B[o].seat?0:1),()=>{const px=x*T-cam.x,py=y*T-cam.y;sprite(o,px,py,(S.rot||{})[k]||0,1);
   if(o==='dinding'||o==='jendela'){const t=(a,b)=>['dinding','jendela','pintu'].includes(S.obj[key(a,b)]);if(!t(x,y-1))R(TINTA,px,py,T,1);if(!t(x,y+1))R(TINTA,px,py+15,T,1);if(!t(x-1,y))R(TINTA,px,py,1,T);if(!t(x+1,y))R(TINTA,px+15,py,1,T)}}])}
  if(kini===0)for(const [k,o] of Object.entries(S.atas||{})){const [x,y]=k.split(',').map(Number),di=S.obj[k],dinding=di==='dinding'||di==='jendela'||di==='pintu';items.push([y*T+4,()=>{const px=x*T-cam.x,py=y*T-cam.y-(dinding?0:6);sprite(o,px,py,0)}])}
  if(kini===0)for(const h of HOUSES)items.push([(h.y+2)*T,()=>house(h)]);
@@ -3192,10 +3341,11 @@ function draw(){
  }
  const duduk=['#e05848','#4880d0','#78b838','#a060c0','#e8a030'];
  if(waktu<crowdUntil)crowd.forEach(([x,y,s],n)=>items.push([y*T+2,()=>person(x*T-cam.x,y*T-cam.y-3,duduk[n%5],n%3?'#303038':'#804820',0,1,n%2?'w':'')]));
- if(S.slot<3&&kini===0)jalan.forEach((n,i)=>S.warga[i].pergi||items.push([n.py*T+2,()=>{
+ if(waktu<crowdUntil)anakCrowd.forEach(([x,y,q],n)=>items.push([y*T+4,()=>{const px=x*T-cam.x+[-1,5,11][q],py=y*T-cam.y+3;oval('#00000038',px+6,py+14,4,1);g.drawImage(sosok(['#f0a030','#e86088','#50b0e0','#88c040'][(n+q)%4],n%2?'#303038':'#804820',0,0,''),px,py,12,15)}]));
+ if(S.slot<3&&kini===0)jalan.forEach((n,i)=>(!S.warga[i]||S.warga[i].pergi)||items.push([n.py*T+2,()=>{
   const x=Math.round(n.px*T-cam.x),y=Math.round(n.py*T-cam.y),w=S.warga[i],gerak=Math.abs(n.x-n.px)+Math.abs(n.y-n.py)>0.08;
   person(x,y,WARGA[i].warna,i%3?'#303038':'#804820',gerak?[1,0,2,0][Math.floor(waktu/150)%4]:0,arahDari(n.dx,n.dy),ciriWarga(WARGA[i].n));if(cuaca())payung(x,y,['#e85048','#3880e0','#f8c830','#48a850'][i%4]);
-  const tanda=w.tahap>=4?'♥':WARGA[i].tanya?'?':'';if(tanda){const naik=Math.round(Math.sin(waktu/260+i));label_(tanda,x+8,y-19+naik,tanda==='♥'?'#ffd0e0':'#fff0a0')}
+  const mus=S.musDef&&S.musDef[i],tanda=w.tahap>=4?'♥':mus?'!':WARGA[i].tanya?'?':'';if(tanda){const naik=Math.round(Math.sin(waktu/260+i));label_(tanda,x+8,y-19+naik,tanda==='♥'?'#ffd0e0':tanda==='!'?'#ffb060':'#fff0a0')}
  }]));
  const dx=S.x-lalu.x,dy=S.y-lalu.y;if((dx||dy)&&Math.abs(dx)+Math.abs(dy)===1)hadap=arahDari(dx,dy);lalu={x:S.x,y:S.y};
  items.push([S.y*T+3,()=>person(S.x*T-cam.x,S.y*T-cam.y,'#2a2c3a','#503018',walk.length?[1,0,2,0][step%4]:0,hadap,S.gender==='w'?'kw':'k')]);
@@ -3328,6 +3478,7 @@ const kenapa=e=>S.slot>=3?LARUT:S.energi<e?'Energi Anda tidak cukup.':'';
 function visit(i){
  if(i<0)return home();
  const f=S.fam[i],F=FAM[i],genting=S.panggil&&S.panggil.i===i;
+ if(f.hindar>S.hari&&!genting)return note(F.n,`Pintu hanya terbuka sedikit. Mereka menghindar karena Anda terlalu sering meminta uang. Beri waktu sampai ${hariKe(f.hindar)}.`);
  const berjanji=S.janji&&S.janji.i===i&&S.janji.hari===S.hari&&S.janji.slot===S.slot;
  if(f.hari===S.hari&&f.kunjung&&!genting&&!berjanji)return modal(F.n,'Anda sudah berkunjung hari ini.',[['🚪 Masuk dan sapa keluarga',()=>setTimeout(()=>dalamRumah(i))],['Pamit',null]]);
  if(!bisa(biayaKunjung()))return modal(F.n,kenapa(biayaKunjung()),[['🚪 Masuk dan sapa keluarga',()=>setTimeout(()=>dalamRumah(i))],['Pamit',null]]);
@@ -3338,10 +3489,10 @@ function visit(i){
   :alurSimpul(i)?[alurSimpul(i).t,alurSimpul(i).c.map(c=>[c[0],c[1],c[2]])]:S.alur[i]?GENERIC[0]:F.s[f.cerita]||GENERIC[0];
  const peka=S.teduh?`<small><br><i>${PETUNJUK[i]}</i></small>`:'';
  const ingat=S.alur[i]&&S.alur[i].ingat.length?`<small><br>Mereka ingat: ${S.alur[i].ingat.slice(-3).join(' · ')}</small>`:'';
- modal(`${F.n}<small>${LEVEL[f.iman]} · berkunjung memakai 1 waktu dan ${biayaKunjung()} energi</small>`,story[0]+peka+ingat,[...story[1].map(([label,fx,reply],k)=>[label,()=>{
-  const before=f.iman,janji=cekKunjungan(i);pakai('Kunjungan: '+F.n,biayaKunjung());effect(fx,i);if(!genting){majuAlur(i,k);if(F.s[f.cerita])f.cerita++}f.kunjung++;f.hari=S.hari;
-  note(F.n,reply+janji+(f.iman!==before?`<br><br><b>${F.n}: ${LEVEL[f.iman]}</b>`:'')+bisikan());
- },fx.uang<0&&S.uang<-fx.uang]),['🚪 Masuk dan sapa tiap anggota keluarga',()=>setTimeout(()=>dalamRumah(i))],['Berbagi dari kantong sendiri',()=>setTimeout(()=>berbagiKeluarga(i))],['Pamit tanpa memakai waktu',null]]);
+ modal(`${F.n}<small>${LEVEL[f.iman]} · berkunjung memakai 1 waktu dan ${biayaKunjung()} energi</small>`,story[0]+peka+ingat,[...story[1].map(([label,fx,reply],k)=>[label+`<small>⚡ ${biayaKunjung()} energi · 1 waktu</small>`,()=>{
+  const before=f.iman,janji=cekKunjungan(i);pakai('Kunjungan: '+F.n,biayaKunjung());effect(fx,i);const mnt=label.startsWith('Minta persembahan khusus')?mintaKhusus(i):'';if(!genting){majuAlur(i,k);if(F.s[f.cerita])f.cerita++}f.kunjung++;f.hari=S.hari;
+  note(F.n,reply+janji+mnt+(f.iman!==before&&!mnt?`<br><br><b>${F.n}: ${LEVEL[f.iman]}</b>`:'')+bisikan());
+ },fx.uang<0&&S.uang<-fx.uang]),['🚪 Masuk dan sapa tiap anggota keluarga<small>⚡ 4 energi per orang · tanpa waktu</small>',()=>setTimeout(()=>dalamRumah(i))],['Berbagi dari kantong sendiri<small>⚡ 0 energi · tanpa waktu · memakai saldo pribadi</small>',()=>setTimeout(()=>berbagiKeluarga(i))],['Pamit<small>⚡ 0 energi · tanpa waktu</small>',null]]);
 }
 const aksi=(label,desc,fn,pesan,off)=>[`${label}<small>${desc}</small>`,()=>{if(fn())toast(pesan)},!!off];
 function emperModal(){
@@ -3369,7 +3520,8 @@ function tidur(emper){
  if(sun){bunyi('lonceng');
   const sp=Object.entries(S.obj).filter(([k,o])=>B[o].seat&&S.floor[k]&&jenisTanah(...k.split(',').map(Number))==='gereja').map(([k,o])=>[...k.split(',').map(Number),o]);
   crowd=sp.slice(0,sun.hadir).map(([x,y],n)=>[x,y,['#b5493a','#3f6fa8','#6a8f3c','#8b5aa0','#c98a2c'][n%5]]);
-  if(crowd.length){S.x=12;S.y=17;pan={x:0,y:0}}crowdUntil=Date.now()+60000;
+  anakCrowd=[];{let sisa=S.anak||0;Object.entries(S.obj).filter(([k,o])=>o==='mejaanak'&&jenisTanah(...k.split(',').map(Number))==='gereja').forEach(([k])=>{const [x,y]=k.split(',').map(Number);for(let q=0;q<3&&sisa>0;q++,sisa--)anakCrowd.push([x,y,q])})}
+  if(crowd.length||anakCrowd.length){S.x=12;S.y=17;pan={x:0,y:0}}crowdUntil=Date.now()+60000;
   modal(`Ibadah Minggu<small>${S.namaGereja}</small>`,lapor+sun.r.join('<br>'),[['Lanjut',habis]]);
  }else{crowd=[];if(lapor)modal('Pagi hari',lapor,[['Lanjut',habis]]);else{toast('Pagi baru.');habis()}}
 }
@@ -3402,11 +3554,11 @@ function jadwal(){
 }
 function home(){
  modal(`Rumah {Pdt}<small>${S.slot<3?WAKTU[S.slot]:'Larut malam'} · energi ${S.energi}/${S.maxE}</small>`,'Pasangan dan anak Anda ada di rumah.',[
-  aksi('Saat teduh dan doa','+10 energi. Hari ini Anda lebih peka saat berkunjung.',teduh,'Hati Anda ditenangkan.',S.teduh||S.slot>=3),
-  aksi('Persiapan khotbah',`20 energi. Pekan ini ${S.siap}/3.`,persiapan,'Anda bergumul dengan teks.',S.siap>=3||!bisa(20)),
-  aksi('Waktu bersama keluarga','10 energi. Keluarga pulih, tidur lebih nyenyak.',keluargaku,'Rumah terasa hangat.',!bisa(10)),
-  aksi('Istirahat','+30 energi.',istirahat,'Anda beristirahat.',S.slot>=3),
-  aksi('Belajar apologetika',`15 energi. ${infoIlmu()}. Sudah ${S.ilmu} kali belajar.`,()=>{if(!pakai('Belajar apologetika',15))return false;S.ilmu++;return true},'Anda membaca dan mencatat.',!bisa(15)),
+  aksi('Saat teduh dan doa','+10 energi, 1 waktu. Hari ini Anda lebih peka saat berkunjung.',teduh,'Hati Anda ditenangkan.',S.teduh||S.slot>=3),
+  aksi('Persiapan khotbah',`20 energi, 1 waktu. Pekan ini ${S.siap}/3.`,persiapan,'Anda bergumul dengan teks.',S.siap>=3||!bisa(20)),
+  aksi('Waktu bersama keluarga','10 energi, 1 waktu. Keluarga pulih, tidur lebih nyenyak.',keluargaku,'Rumah terasa hangat.',!bisa(10)),
+  aksi('Istirahat','+30 energi, 1 waktu.',istirahat,'Anda beristirahat.',S.slot>=3),
+  aksi('Belajar apologetika',`15 energi, 1 waktu. ${infoIlmu()}. Sudah ${S.ilmu} kali belajar.`,()=>{if(!pakai('Belajar apologetika',15))return false;S.ilmu++;return true},'Anda membaca dan mencatat.',!bisa(15)),
   ['👛 Kantong pribadi<small>Persembahan, renovasi, dan liburan</small>',()=>setTimeout(dompet)],
   ['Tidur, lanjut ke hari berikutnya',()=>setTimeout(tidur)],['Kembali',null]]);
 }
@@ -3426,16 +3578,16 @@ function menu(m){
  if(m==='toko')return tokoModal();
  if(m==='gereja'){
   if(!dalamGereja())return note('Pelayanan','Berdirilah di dalam gedung gereja.');
-  const o=(label,desc,e,uang,fx,reply,k,need)=>[`${label}<small>${e} energi${uang?`, ${uang} juta`:''}. ${desc}</small>`,()=>{pakai(label,e);effect({uang:-uang,...fx});S.did[k]=1;toast(reply)},!bisa(e)||(uang&&S.uang<uang)||!!S.did[k]||!!need];
+  const o=(label,desc,e,uang,fx,reply,k,need)=>[`${label}<small>${e} energi, 1 waktu${uang?`, ${uang} juta`:''}. ${desc}</small>`,()=>{pakai(label,e);effect({uang:-uang,...fx});S.did[k]=1;toast(reply)},!bisa(e)||(uang&&S.uang<uang)||!!S.did[k]||!!need];
   const kelas=(label,desc,uang,k,need,n)=>{const x=o(label,desc,25,uang,{dalam:5},'Kelas selesai. Ada yang bertumbuh.',k,need),run=x[1];x[1]=()=>{run();S.fam.filter(f=>f.iman>=2&&f.iman<4).slice(0,n).forEach(f=>{f.iman++;f.hari=S.hari})};return x};
-  const murid=S.fam.map((f,i)=>[f,i]).filter(([f])=>f.iman>=2&&f.iman<4).map(([f,i])=>aksi(`Muridkan ${FAM[i].n}`,`25 energi. Pertemuan ${S.murid[i]||0}/2 menuju tahap berikutnya.`,()=>{const h=muridkan(i);if(h==='naik')note(FAM[i].n,`<b>${LEVEL[S.fam[i].iman]}</b>. Pertumbuhan yang pelan, tetapi nyata.`);return h==='jalan'},'Satu pertemuan pemuridan selesai.',!bisa(25)));
+  const murid=S.fam.map((f,i)=>[f,i]).filter(([f])=>f.iman>=2&&f.iman<4).map(([f,i])=>aksi(`Muridkan ${FAM[i].n}`,`25 energi, 1 waktu. Pertemuan ${S.murid[i]||0}/2 menuju tahap berikutnya.`,()=>{const h=muridkan(i);if(h==='naik')note(FAM[i].n,`<b>${LEVEL[S.fam[i].iman]}</b>. Pertumbuhan yang pelan, tetapi nyata.`);return h==='jalan'},'Satu pertemuan pemuridan selesai.',!bisa(25)));
   modal(`${S.namaGereja||'Pelayanan Gereja'}<small>${S.slot<3?WAKTU[S.slot]:'Larut malam'} · energi ${S.energi}/${S.maxE}</small>`,'Tiap kegiatan memakai 1 waktu.',[
-   aksi('Persiapan khotbah',`20 energi. Pekan ini ${S.siap}/3.`,persiapan,'Anda bergumul dengan teks.',S.siap>=3||!bisa(20)),
-   aksi('Rapat dan administrasi','15 energi. Wajib minimal sekali sepekan.',rapat,'Urusan gereja tertata.',!bisa(15)),
+   aksi('Persiapan khotbah',`20 energi, 1 waktu. Pekan ini ${S.siap}/3.`,persiapan,'Anda bergumul dengan teks.',S.siap>=3||!bisa(20)),
+   aksi('Rapat dan administrasi','15 energi, 1 waktu. Wajib minimal sekali sepekan.',rapat,'Urusan gereja tertata.',!bisa(15)),
    ...murid,
    kelas('Kelas pemuridan','Butuh rak buku. Sekali sepekan.',0,'murid',!count('rak'),1),
    kelas('Seminar keluarga','Butuh 12 kursi. Sekali sepekan.',1.5,'seminar',seats()<12,2),
-   [`Seminar "Sukses Berkat Melimpah"<small>20 energi. ⚠️ Kas +15 juta, tetapi kedalaman iman −18 dan kepercayaan −12. Kredibilitas ditukar dengan uang.</small>`,()=>setTimeout(seminarSuksesModal),!!S.did.sukses||!bisa(20)],
+   [`Seminar "Sukses Berkat Melimpah"<small>20 energi, 1 waktu. ⚠️ Kas +15 juta, tetapi kedalaman iman −18 dan kepercayaan −12. Kredibilitas ditukar dengan uang.</small>`,()=>setTimeout(seminarSuksesModal),!!S.did.sukses||!bisa(20)],
    [`Pakai kas untuk diri sendiri<small>15 juta masuk kantong pribadi</small>`,()=>{effect({uang:-15,pribadi:15,percaya:-8,dalam:-4,keluarga:4});S.did.ambil=1;S.gelap=1;S.curang++;toast('Tidak ada yang bertanya. Belum.')},S.uang<15||S.did.ambil],
    [`Utus satu keluarga merintis<small>Syarat: 2 keluarga melayani, 25 juta</small>`,()=>{const i=S.fam.findIndex(f=>f.iman>=4);S.fam[i]={iman:0,cerita:0,kunjung:0,hari:S.hari};delete S.murid[i];if(S.alur[i])S.alur[i]={n:null,due:0,sejak:0,ingat:[]};if(S.janji&&S.janji.i===i)S.janji=null;S.uang-=25;S.utus++;note('Diutus','Satu keluarga pergi merintis. Kursi berkurang isinya, Kerajaan Allah meluas (Kisah Para Rasul 13:2-3). Rumah itu kini dihuni keluarga baru.')},pelayan()<2||S.uang<25],
    [`🕊 Ibadah kategorial<small>${Object.keys(S.kat).length} berjalan. Opsional: buka bila jemaat Anda membutuhkannya.</small>`,()=>setTimeout(kategorialModal)],
@@ -3445,7 +3597,7 @@ function menu(m){
    ['Tutup',null]]);
  }
  if(m==='tanah')return tanahModal();
- if(m==='bantuan')modal('Cara bermain','<b>Jalan:</b> ketuk tempat tujuan, atau tombol panah.<br><b>Berkunjung:</b> ketuk rumah. Bintang kuning menunjukkan pertumbuhan keluarga.<br><b>Bangun:</b> pilih barang, ketuk petak di tanah gereja. Geser layar untuk melihat sekitar. Kursi dihitung bila berada di atas lantai.<br><b>Waktu:</b> tiap hari ada pagi, siang, malam. Kunjungan dan pelayanan memakai satu waktu dan energi.<br><b>Rumah Anda:</b> saat teduh, persiapan khotbah, keluarga, istirahat, tidur.<br><b>Tanda:</b> ! panggilan mendadak, * janji, ? penanya iman, ♥ jemaat baru.<br><b>Keuangan rumah:</b> kebutuhan mendadak bisa muncul. Persembahan pribadi ada di Kantong pribadi.<br><b>Kemalaman di luar kota:</b> pilih 🛌 Tidur di emper.<br><b>Daerah:</b> tombol 🧭 membawa Anda ke pasar, kampung nelayan, dan perbukitan kampus.<br><b>Staf:</b> tombol 🧑‍💼 untuk gaji, staf, dan kendaraan.<br><b>Menu:</b> ▲/▼ untuk membuka atau menutup. Tombol ⛪ muncul saat Anda di dalam gereja, termasuk untuk galang dana.<br><b>Sakit:</b> tidur dengan energi 25 ke bawah dua malam beruntun, atau 5 ke bawah, membuat Anda sakit.<br><b>Awal bulan (tiap 4 pekan):</b> perpuluhan masuk kas, kadang ada donatur.<br><b>Toko:</b> usaha gereja menambah kas tiap Minggu, masing-masing dengan syarat dan dampaknya.<br><b>Gudang:</b> 📦 Simpan memindahkan barang ke gudang, 💰 Jual memberi setengah harga beli. Barang di gudang dipasang tanpa biaya.<br><b>Pindah:</b> di tab Bangun, pilih ✋, ketuk barang, lalu ketuk tujuan.<br><b>Babak:</b> perjalanan terbagi empat babak, masing-masing dengan satu krisis yang buahnya baru terlihat sepekan kemudian. Di tengah kontrak ada evaluasi majelis.<br><b>Suara jemaat:</b> keluhan tentang fasilitas muncul sesudah ibadah. Penuhi, jelaskan, atau abaikan. Yang dibiarkan tiga Minggu membuat orang pindah. Tidak semua keinginan adalah kebutuhan.<br><b>Album Titipan:</b> buka lewat 📜 Panggilan.<br><b>Warga:</b> ketuk orang yang berjalan untuk menyapa.<br>Tokoh dan percakapan bersifat rekaan. Hormati pilihan orang: iman tidak bisa dipaksa atau dibeli.<br><br>Pilih kontrak 12 atau 24 pekan. Setelah selesai, Anda boleh lanjut bermain bebas. Setiap pilihan berdampak.',[['Mengerti',null],['👤 Ubah nama atau gender',()=>setTimeout(profilModal)],['🎵 Musik: nyalakan atau matikan',()=>gantiMusik()],['🔊 Suara: nyalakan atau matikan',()=>{S.suara=S.suara?0:1;toast(S.suara?'Suara aktif':'Suara mati')}],['Mulai dari awal',()=>setTimeout(ulangModal)]]);
+ if(m==='bantuan')modal('Cara bermain','<b>Jalan:</b> ketuk tempat tujuan, atau tombol panah.<br><b>Berkunjung:</b> ketuk rumah. Bintang kuning menunjukkan pertumbuhan keluarga.<br><b>Bangun:</b> pilih barang, ketuk petak di tanah gereja. Geser layar untuk melihat sekitar. Kursi dihitung bila berada di atas lantai.<br><b>Waktu:</b> tiap hari ada pagi, siang, malam. Kunjungan dan pelayanan memakai satu waktu dan energi.<br><b>Rumah Anda:</b> saat teduh, persiapan khotbah, keluarga, istirahat, tidur.<br><b>Tanda:</b> ! panggilan mendadak, * janji, ? penanya iman, ♥ jemaat baru.<br><b>Keuangan rumah:</b> kebutuhan mendadak bisa muncul. Persembahan pribadi ada di Kantong pribadi.<br><b>Kemalaman di luar kota:</b> pilih 🛌 Tidur di emper.<br><b>Daerah:</b> tombol 🧭 membawa Anda ke pasar, kampung nelayan, dan perbukitan kampus.<br><b>Staf:</b> tombol 🧑‍💼 untuk gaji, staf, dan kendaraan.<br><b>Menu:</b> ▲/▼ untuk membuka atau menutup. Tombol ⛪ muncul saat Anda di dalam gereja, termasuk untuk galang dana.<br><b>Sakit:</b> tidur dengan energi 25 ke bawah dua malam beruntun, atau 5 ke bawah, membuat Anda sakit.<br><b>Awal bulan (tiap 4 pekan):</b> perpuluhan masuk kas, kadang ada donatur.<br><b>Toko:</b> usaha gereja menambah kas tiap Minggu, masing-masing dengan syarat dan dampaknya.<br><b>Gudang:</b> 📦 Simpan memindahkan barang ke gudang, 💰 Jual memberi setengah harga beli. Barang di gudang dipasang tanpa biaya.<br><b>Pindah:</b> di tab Bangun, pilih ✋, ketuk barang, lalu ketuk tujuan.<br><b>Babak:</b> perjalanan terbagi empat babak, masing-masing dengan satu krisis yang buahnya baru terlihat sepekan kemudian. Di tengah kontrak ada evaluasi majelis.<br><b>Suara jemaat:</b> keluhan tentang fasilitas muncul sesudah ibadah. Penuhi, jelaskan, atau abaikan. Yang dibiarkan tiga Minggu membuat orang pindah. Tidak semua keinginan adalah kebutuhan.<br><b>Album Titipan:</b> buka lewat 📜 Panggilan.<br><b>Warga:</b> ketuk orang yang berjalan untuk menyapa.<br>Tokoh dan percakapan bersifat rekaan. Hormati pilihan orang: iman tidak bisa dipaksa atau dibeli.<br><br>Pilih kontrak 36, 48, atau 72 pekan. Setelah selesai, Anda boleh lanjut bermain bebas. Setiap pilihan berdampak.',[['Mengerti',null],['⚡ Biaya energi dan waktu',()=>setTimeout(biayaModal)],['👤 Ubah nama atau gender',()=>setTimeout(profilModal)],['🎵 Musik: nyalakan atau matikan',()=>gantiMusik()],['🔊 Suara: nyalakan atau matikan',()=>{S.suara=S.suara?0:1;toast(S.suara?'Suara aktif':'Suara mati')}],['Mulai dari awal',()=>setTimeout(ulangModal)]]);
 }
 $('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;const {a,v}=b.dataset;
  if(a==='mode'){mode=v;walk=[];goal=null;pegang=null;tujuanTempat=null;if(v==='jalan')pan={x:0,y:0}}
@@ -3473,7 +3625,7 @@ function tap(sx,sy){
  const ti=tempatDi(x,y);if(ti>=0){const P=TEMPAT[ti],pt=path(S.x,S.y,P.x+1,P.y+3);if(!pt)return toast('Tidak ada jalan ke sana.');walk=pt;pan={x:0,y:0};tujuanTempat=ti;if(!pt.length){tujuanTempat=null;tempatModal(ti)}return}
  tujuanTempat=null;
  const wi=h?-1:wargaDi(x,y);
- if(wi>=0){const n=jalan[wi],pw=path(S.x,S.y,n.x,n.y);if(!pw)return;sasar=wi;walk=pw;pan={x:0,y:0};if(!pw.length){sasar=null;temui(wi)}return}
+ if(wi>=0){const n=jalan[wi];if(Math.abs(S.x-n.x)<=1&&Math.abs(S.y-n.y)<=1){walk=[];sasar=null;temui(wi);return}const pw=path(S.x,S.y,n.x,n.y);if(!pw)return toast('Tidak ada jalan ke sana.');pw.pop();sasar=wi;walk=pw;pan={x:0,y:0};if(!pw.length){sasar=null;temui(wi)}return}
  if(h){tx=h.x+1;ty=h.y+3;goal=h.i}
  const p=path(S.x,S.y,tx,ty);
  if(!p){goal=null;return toast('Tidak ada jalan ke sana.')}
@@ -3494,9 +3646,10 @@ addEventListener('keydown',e=>{
 const AWAL=[[5,8],[10,8],[20,8],[29,8],[29,12],[29,22],[6,25],[12,25],[22,25],[33,25]];
 const jalan=AWAL.map(([x,y])=>({x,y,px:x,py:y,dx:1,dy:0}));
 let sasar=null,wt=0,pegang=null,tujuanTempat=null;
+function sinkronJalan(){if(jalan.length>WARGA.length)jalan.length=WARGA.length;while(jalan.length<WARGA.length){const [x,y]=AWAL[Math.floor(Math.random()*AWAL.length)];jalan.push({x,y,px:x,py:y,dx:1,dy:0})}}
 function gerakWarga(t){
  if(t-wt>650){wt=t;jalan.forEach((n,i)=>{
-  if(sasar===i||$('modal').style.display==='flex'||rnd()<0.35)return;
+  if(sasar===i||$('modal').style.display==='flex'||rnd()<0.35||Math.abs(n.x-S.x)+Math.abs(n.y-S.y)<=2)return;
   const ok=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>road(n.x+a,n.y+b)&&walkable(n.x+a,n.y+b)&&n.x+a<W&&n.x+a>=0&&n.y+b<H);
   if(!ok.length)return;
   const maju=ok.find(([a,b])=>a===n.dx&&b===n.dy),d=maju&&rnd()<0.8?maju:ok[Math.floor(rnd()*ok.length)];
@@ -3504,7 +3657,7 @@ function gerakWarga(t){
  })}
  for(const n of jalan){n.px+=(n.x-n.px)*0.12;n.py+=(n.y-n.py)*0.12}
 }
-const wargaDi=(x,y)=>S.slot>=3||areaDi(x)!==0?-1:jalan.findIndex((n,i)=>!S.warga[i].pergi&&Math.abs(n.x-x)<=0&&(n.y===y||n.y===y+1));
+const wargaDi=(x,y)=>{if(S.slot>=3||areaDi(x)!==0)return-1;let best=-1,bd=1e9;jalan.forEach((n,i)=>{if(!S.warga[i]||S.warga[i].pergi)return;const d=Math.hypot(n.px-x,n.py-0.4-y);if(d<bd){bd=d;best=i}});return bd<=1.7?best:-1};
 const REAKSI={bersedia:'"Boleh. Silakan."',tolak:'"Terima kasih, tidak usah."',abai:'Ia pura-pura tidak mendengar dan berjalan terus.',marah:'"Jangan bawa-bawa agama ke saya!" Wajahnya merah.',percaya:'Ia lama menunduk. "Saya mau percaya kepada Yesus. Tolong dampingi saya."'};
 function hasil(i,h,jenis){
  const n=WARGA[i].n;
@@ -3517,21 +3670,21 @@ function hasil(i,h,jenis){
  if(h==='bersedia')t+=jenis==='doa'?'<br><br>Anda mendoakan pergumulannya. Ia berterima kasih.':'<br><br>Ia mendengarkan cerita tentang Yesus. Ia belum memutuskan apa-apa.';
  note(n,t);
 }
-function temui(i){
- const w=S.warga[i],N=WARGA[i];
+function temui(i,teks){
+ const w=S.warga[i],N=WARGA[i],mus=S.musDef&&S.musDef[i];
  if(w.tutup>S.hari)return note(N.n,'Ia belum mau bicara dengan Anda. Beri waktu.');
  if(S.slot>=3)return note(N.n,'Sudah larut.');
  const sapa=N.sapa[(S.hari+i)%N.sapa.length];
- const opsi=[[`Ngobrol santai<small>5 energi, tanpa memakai waktu</small>`,()=>{ngobrol(i);note(N.n,N.sifat==='keras'&&w.kenal<3?'Jawabannya pendek, tetapi ia tidak mengusir.':'Percakapan ringan tentang keluarga, pekerjaan, dan harga ikan. Ia mulai mengenal Anda.')},w.sapa===S.hari||!bisa(5)]];
+ const opsi=[[`Ngobrol santai<small>5 energi, tanpa memakai waktu</small>`,()=>{ngobrol(i);const t=N.sifat==='keras'&&w.kenal<3?'Jawabannya pendek, tetapi ia tidak mengusir.':'Percakapan ringan tentang keluarga, pekerjaan, dan harga ikan. Ia mulai mengenal Anda.';setTimeout(()=>temui(i,t))},w.sapa===S.hari||!bisa(5)]];
  if(N.tanya&&w.soal<8)opsi.push([`Layani pertanyaannya<small>15 energi, 1 waktu</small>`,()=>setTimeout(()=>debat(i)),!bisa(15)]);
  if(w.tahap<3)opsi.push(
   [`Tawarkan untuk mendoakannya<small>10 energi, 1 waktu</small>`,()=>{const h=ajakDoa(i);setTimeout(()=>hasil(i,h,'doa'))},!bisa(10)],
   [`☕ Duduk ngopi, ceritakan Injil<small>15 energi, 1 waktu. Minigame Meja Kopi. ${w.injil>=1&&w.kenal>=4?'Kali ini bisa berlanjut ke keputusan (Menyulam Kasih).':'Keputusan baru mungkin setelah kedekatan 4 dan dua percakapan Injil.'}</small>`,()=>setTimeout(()=>mejaKopi(i,false)),!bisa(15)],
   [`Desak ia memutuskan sekarang<small>15 energi, 1 waktu. Minigame jauh lebih sulit, dan kegagalan bisa membuatnya berteriak. Tidak mungkin sampai ke keputusan.</small>`,()=>setTimeout(()=>mejaKopi(i,true)),!bisa(15)]);
  if(w.tahap===3)opsi.push([`Dampingi petobat baru<small>20 energi, 1 waktu. Pertemuan ${w.tindak}/2</small>`,()=>{dampingi(i);toast(w.tahap===4?'Ia kini berakar dalam jemaat.':'Anda membaca Injil bersama.')},!bisa(20)]);
- for(const n of [1,3])opsi.push([`Berbagi ${n} juta dari kantong sendiri<small>Saldo pribadi ${S.pribadi} juta</small>`,()=>{berbagi('warga',i,n);note(N.n,'Ia terharu. Pemberian ini tanpa syarat. Bila langsung disusul ajakan pindah iman, ia bisa merasa dibeli.')},S.pribadi<n||(w.beri&&S.hari-w.beri<7)]);
+ for(const n of [1,3])opsi.push([`Berbagi ${n} juta dari kantong sendiri<small>⚡ 0 energi · tanpa waktu · saldo pribadi ${S.pribadi} juta</small>`,()=>{berbagi('warga',i,n);note(N.n,'Ia terharu. Pemberian ini tanpa syarat. Bila langsung disusul ajakan pindah iman, ia bisa merasa dibeli.')},S.pribadi<n||(w.beri&&S.hari-w.beri<7)]);
  opsi.push(['Pamit',null]);
- modal(`${N.n}<small>${TAHAP[w.tahap]} · kedekatan ${w.kenal}/6${waspada()?' · kota sedang waspada':''}</small>`,`"${w.kenal>=2?'{PakN}! ':''}${sapa.replace(/"/g,'')}"`+(w.ingat.length?`<small><br>Ia ingat: ${w.ingat.slice(-2).join(' · ')}</small>`:''),opsi);
+ modal(`${N.n}<small>${TAHAP[w.tahap]} · kedekatan ${w.kenal}/6${waspada()?' · kota sedang waspada':''}${mus?` · ⏳ di kota sampai ${hariKe(mus.sampai)} (${Math.max(0,mus.sampai-S.hari)} hari lagi)`:''}</small>`,`"${w.kenal>=2?'{PakN}! ':''}${sapa.replace(/"/g,'')}"`+(teks?`<br><br><i>${teks}</i>`:'')+(w.ingat.length?`<small><br>Ia ingat: ${w.ingat.slice(-2).join(' · ')}</small>`:'')+(mus?'<small><br>Pendatang. Setelah waktunya habis ia pergi dan tidak kembali.</small>':''),opsi);
 }
 function debat(i){
  const q=soalUntuk(i),N=WARGA[i];
@@ -3544,7 +3697,7 @@ function debat(i){
 function berbagiKeluarga(i){
  const F=FAM[i],f=S.fam[i];
  modal(`Berbagi kepada ${F.n}<small>Saldo pribadi ${S.pribadi} juta · sekali sepekan</small>`,'Dari kantong sendiri, bukan kas gereja.',[
-  ...[1,3].map(n=>[`Beri ${n} juta`,()=>{berbagi('fam',i,n);note(F.n,'Mereka menerimanya dengan haru. Tidak ada yang perlu tahu.')},S.pribadi<n||(f.beri&&S.hari-f.beri<7)]),['Batal',null]]);
+  ...[1,3].map(n=>[`Beri ${n} juta<small>⚡ 0 energi · tanpa waktu</small>`,()=>{berbagi('fam',i,n);note(F.n,'Mereka menerimanya dengan haru. Tidak ada yang perlu tahu.')},S.pribadi<n||(f.beri&&S.hari-f.beri<7)]),['Batal',null]]);
 }
 function dompet(){
  const r=RUMAH[S.rumahLevel];
@@ -3638,7 +3791,7 @@ function hidupModal(){
  const e=S.hidup;if(!e)return;const n=WARGA[e.i].n,H=HIDUP[e.j];
  modal(`🎗 Kabar warga`,`<b>${n}</b> ${H.t}. Berlaku sampai ${hariKe(e.batas)}.`,[
   ['Hadir<small>15 energi, 1 waktu</small>',()=>{hadiri(false);toast('Kehadiran Anda diingat.')},!bisa(15)],
-  ['Hadir dan beri 1 juta dari kantong sendiri',()=>{hadiri(true);toast('Kehadiran Anda diingat.')},!bisa(15)||S.pribadi<1],
+  ['Hadir dan beri 1 juta dari kantong sendiri<small>15 energi, 1 waktu, 1 juta dari saldo pribadi</small>',()=>{hadiri(true);toast('Kehadiran Anda diingat.')},!bisa(15)||S.pribadi<1],
   ['Nanti dulu',null]]);
 }
 // ----- anggota tim yang mundur -----
@@ -3701,11 +3854,24 @@ function sapaAnggota(i,j){
  if(n===anggota(i).length){effect({percaya:2,dalam:1});S.kabar.push(`${FAM[i].n} merasa Anda mengenal setiap orang di rumah itu.`)}
  return true;
 }
+function biayaModal(){
+ const baris=(a,e,w)=>`<tr><td>${a}</td><td style="text-align:right;white-space:nowrap">${e}</td><td style="text-align:right;white-space:nowrap">${w}</td></tr>`,
+ grup=(j,l)=>`<tr><th colspan="3" style="text-align:left;padding-top:8px">${j}</th></tr>`+l.join('');
+ const tabel='<table style="width:100%;font-size:13px"><tr><th></th><th>Energi</th><th>Waktu</th></tr>'+
+  grup('🏠 Rumah gembala',[baris('Saat teduh','+10','1'),baris('Persiapan khotbah (maks 3 per pekan)','20','1'),baris('Rapat dan administrasi','15','1'),baris('Bersama keluarga','10','1'),baris('Istirahat','+30','1'),baris('Belajar apologetika','15','1')])+
+  grup('👨‍👩‍👧 Keluarga jemaat',[baris('Kunjungan ('+KENDARAAN[S.kendaraan].n.toLowerCase()+')',biayaKunjung(),'1'),baris('Sapa anggota keluarga di dalam rumah','4','0'),baris('Menjamu di rumah','20','1'),baris('Berbagi uang pribadi','0','0')])+
+  grup('🚶 Warga di jalan',[baris('Ngobrol santai','5','0'),baris('Doa bersama','10','1'),baris('Duduk ngopi, ceritakan Injil','15','1'),baris('Layani pertanyaan','15','1'),baris('Dampingi petobat baru','20','1')])+
+  grup('⛪ Pelayanan gereja',[baris('Muridkan keluarga','25','1'),baris('Kelas pemuridan, seminar','25','1'),baris('Memimpin ibadah kategorial','25','1'),baris('Ibadah gabungan','25','1'),baris('Ibadah Minggu (otomatis)','sampai 15','1')])+
+  grup('🤝 Tim dan staf',[baris('Membina anggota tim','15','1'),baris('Bimbingan bersama','30','1'),baris('Bimbing staf','15','1'),baris('Mengajak pelayan baru','15','1'),baris('Menyiapkan acara','10','1'),baris('Hadir di acara warga','15','1')])+
+  grup('🧭 Perjalanan',[baris('Antar daerah',ongkosJalan(),S.kendaraan===0?'1':'0'),baris('Kegiatan di tempat daerah','tertera di tiap pilihan','1')])+'</table>';
+ modal('⚡ Biaya energi dan waktu',`Tiap hari punya 3 waktu: pagi, siang, malam. Energi pulih saat tidur. Angka bisa berubah menurut kendaraan dan staf. Bila ragu, baca keterangan kecil di tiap tombol.<br>${tabel}`,[['Tutup',null]]);
+}
 function dalamRumah(i,teks){
  bunyi('ketuk');
+ {const f=S.fam[i],lama=S.hari-f.hari;if(!teks&&f.iman>0&&lama>=6)teks=`<i>Rumah terasa dingin. Sudah ${lama} hari Anda tidak datang, dan bintang mereka mulai redup.</i>`}
  const orang=anggota(i);
  modal(`Di rumah ${FAM[i].n}<small>Menyapa seorang: 4 energi, tidak memakai waktu</small>`,`<canvas id="ruang" width="160" height="88" style="position:static;width:100%;height:auto;border:3px solid #5a3d22;border-radius:6px"></canvas>${teks?`<p>${teks}</p>`:''}`,[
-  ...orang.map(([nama,peran],j)=>[`${nama}<small>${peran}${S.sapaan[i+'-'+j]===S.hari?' · sudah disapa hari ini':''}</small>`,()=>{if(sapaAnggota(i,j))setTimeout(()=>dalamRumah(i,`<b>${nama}:</b> ${ucapAnggota(i,j)}`))},S.sapaan[i+'-'+j]===S.hari||S.energi<4]),
+  ...orang.map(([nama,peran],j)=>[`${nama}<small>${peran} · ⚡ 4 energi, tanpa waktu${S.sapaan[i+'-'+j]===S.hari?' · sudah disapa hari ini':''}</small>`,()=>{if(sapaAnggota(i,j))setTimeout(()=>dalamRumah(i,`<b>${nama}:</b> ${ucapAnggota(i,j)}`))},S.sapaan[i+'-'+j]===S.hari||S.energi<4]),
   ['Keluar',null]]);
  const rc=$('ruang');if(!rc)return;
  const asli=g;g=rc.getContext('2d');
@@ -3810,7 +3976,18 @@ function papanNama(){
 // ----- pembukaan, panggilan, akhir kontrak, ulang -----
 function sambutan(){profilModal(ceritaAwal)}
 function ceritaAwal(){
- modal('Jemaatoopia<small>Setia, bukan sekadar berhasil</small>','Selamat datang, <b>{Pdt}</b>.<br><br>Anda rohaniwan muda yang baru ditempatkan di sebuah kota. Gedung gerejanya tua, kasnya tipis, dan jemaatnya hampir tidak ada.<br><br>Pak Yohanes, gembala sebelum Anda, pergi tanpa banyak penjelasan.<br><br><i>"Gembalakanlah kawanan domba Allah yang ada padamu" (1 Petrus 5:2). Gereja ini titipan, bukan milik Anda.</i>'+kolomNama(),[['Lanjut',()=>{ambilNama();setTimeout(pilihKontrak)}]]);
+ modal('Jemaatoopia<small>Setia, bukan sekadar berhasil</small>','Selamat datang, <b>{Pdt}</b>.<br><br>Anda rohaniwan muda yang baru ditempatkan di sebuah kota. Gedung gerejanya tua, kasnya tipis, dan jemaatnya hampir tidak ada.<br><br>Pak Yohanes, gembala sebelum Anda, pergi tanpa banyak penjelasan.<br><br><i>"Gembalakanlah kawanan domba Allah yang ada padamu" (1 Petrus 5:2). Gereja ini titipan, bukan milik Anda.</i>'+kolomNama(),[['Lanjut',()=>{ambilNama();setTimeout(()=>panduanAwal(0))}]]);
+}
+const PANDUAN=[
+ ['🚶 Bergerak dan berkunjung','Ketuk tempat tujuan atau pakai tombol panah untuk berjalan. Ketuk rumah warga untuk berkunjung. Bintang kuning menandakan pertumbuhan keluarga.<br><br>Tiap hari punya pagi, siang, dan malam. Kunjungan dan pelayanan memakai waktu serta tenaga.'],
+ ['🧱 Membangun gereja','Tekan <b>Bangun</b>, pilih barang di toko, lalu ketuk petak di tanah gereja. Mulailah dari lantai, kursi, dan mimbar. Kursi baru dihitung bila berdiri di atas lantai.<br><br>Panggung ada di tab Musik, dan alat band bisa ditaruh di atasnya.'],
+ ['⛪ Yang perlu dijaga','Pantau kas, tenaga, kedalaman iman, dan kepercayaan di bagian atas layar. Setiap pilihan berdampak, dan jemaat mengingat apa yang Anda lakukan.<br><br>Tombol <b>❔</b> di bawah layar membuka bantuan kapan saja.']
+];
+function panduanAwal(i){
+ const [j,t]=PANDUAN[i],akhir=i===PANDUAN.length-1;
+ modal(`Panduan singkat (${i+1}/${PANDUAN.length})<small>${j}</small>`,t,[
+  [akhir?'Mengerti, mulai':'Lanjut',()=>setTimeout(akhir?pilihKontrak:()=>panduanAwal(i+1))],
+  ...(akhir?[]:[['Lewati panduan',()=>setTimeout(pilihKontrak)]])]);
 }
 function pilihKontrak(){
  modal('Masa kontrak','Berapa lama majelis mempercayakan gereja ini kepada Anda?',[
@@ -4054,7 +4231,7 @@ function suaraModal(){
 
 function loop(t){
  if(kunciKini()!==kunciBar)bar();
- gerakWarga(t);
+ sinkronJalan();gerakWarga(t);
  if(walk.length&&t-tm>110){tm=t;step++;const [x,y]=walk.shift();if(walkable(x,y)){S.x=x;S.y=y}else walk=[];if(!walk.length){save();if(goal!==null){const i=goal;goal=null;visit(i)}else if(sasar!==null){const i=sasar;sasar=null;temui(i)}else if(tujuanTempat!==null){const i=tujuanTempat;tujuanTempat=null;tempatModal(i)}}}
  draw();requestAnimationFrame(loop);
 }
@@ -4371,10 +4548,27 @@ hiasanDaerah=function(){
 {const h=$('home'),t=$('mulai');
  t.textContent=S.hari>1||S.kontrak||S.bebas?'▶ Lanjutkan Permainan':'▶ Mulai Permainan';
  t.onclick=()=>{h.remove();bar()};}
-window.dbg={kejadianDi,adeganModal,festTiba,festModal,regattaMulai,pentasMulai,pestaMulai,evHarian,ujiModal,estafetMulai,estafetHarian,kulinerMulai,kulinerHarian,lombaMulai,lombaHarian,benihModal,tanamBenih,benihHarian,mulaiHadiah,kabarDaerahModal,acaraModal,peristiwaModal,mulaiPeristiwa,jalankanAcara,kategorialModal,katDetail,peranPagi,tawarModal,peranModal,tap,suaraModal,migrasiPeta,profilModal,sambutan,sebut,babakModal,albumModal,agendaBabak,get mode(){return mode},legendaModal,timModal,mundurModal,orangTim,targetKini,nilaiAkhir,debat,anggota,tokoModal,balon,temui,debat,visit,dalamRumah,dalamGereja,sakitModal,donorModal,galangModal,gantiMusik,get am(){return am},gudangModal,panggilanModal,akhirModal,ulangModal,namaModal,emperModal,persembahanModal,tagihanModal,daerahModal,stafModal,tempatModal,dalamRumah,timModal,musimModal,hidupModal,rumahModal,menu,tidur,visit,home,temui,debat,dompet,jalan,get S(){return S},screen:(x,y)=>[(x*T+8-cam.x)*scale,(y*T+8-cam.y)*scale]};
+window.dbg={airMancur,mobilSport,buat,tepi,jalan,wargaDi,temui,tap,cam,get scale(){return scale},kejadianDi,adeganModal,festTiba,festModal,regattaMulai,pentasMulai,pestaMulai,evHarian,ujiModal,estafetMulai,estafetHarian,kulinerMulai,kulinerHarian,lombaMulai,lombaHarian,benihModal,tanamBenih,benihHarian,mulaiHadiah,kabarDaerahModal,acaraModal,peristiwaModal,mulaiPeristiwa,jalankanAcara,kategorialModal,katDetail,peranPagi,tawarModal,peranModal,tap,suaraModal,migrasiPeta,profilModal,sambutan,sebut,babakModal,albumModal,agendaBabak,get mode(){return mode},legendaModal,timModal,mundurModal,orangTim,targetKini,nilaiAkhir,debat,anggota,tokoModal,balon,temui,debat,visit,dalamRumah,dalamGereja,sakitModal,donorModal,galangModal,gantiMusik,get am(){return am},gudangModal,panggilanModal,akhirModal,ulangModal,namaModal,emperModal,persembahanModal,tagihanModal,daerahModal,stafModal,tempatModal,dalamRumah,timModal,musimModal,hidupModal,rumahModal,menu,tidur,visit,home,temui,debat,dompet,jalan,get S(){return S},screen:(x,y)=>[(x*T+8-cam.x)*scale,(y*T+8-cam.y)*scale]};
 hud();bar();requestAnimationFrame(loop);
 setTimeout(()=>{if(!fresh&&S.nama&&S.panggil)panggilan()});
-if(fresh||(S.hari===1&&!S.kontrak&&!S.bebas))sambutan();else{const susul=!S.kontrak&&!S.bebas?tawaranKontrak:S.akhir===1?akhirModal:null;if(!S.nama)profilModal(susul||(()=>{if(S.panggil)panggilan()}));else if(susul)susul()}
+// simpanan lama dengan kontrak 12 atau 24 pekan diperbarui ke kontrak baru (36 atau 48), waktu dan kemajuan tetap
+function migrasiKontrak(){
+ const lama=S.kontrak,baru={12:36,24:48}[lama];if(!baru||fresh)return null;
+ const sudahAkhir=S.akhir>0,pekan=pekanKe();
+ S.kontrak=baru;
+ if(pekan<baru){S.akhir=0}else if(S.akhir===0){S.akhir=1}
+ if(S.evaluasi&&pekan<=baru/2)S.evaluasi=0;
+ S.mandek=0;save();
+ return{lama,baru,pekan,dibuka:sudahAkhir&&S.akhir===0};
+}
+function kabarKontrak(m,lanjut){
+ const t=targetKini();
+ const baris=t.map(([nm,a,b])=>`${a>=b?'✅':'🔸'} ${nm}: ${a} dari ${b}`).join('<br>');
+ modal('📜 Masa kontrak diperbarui',`Permainan kini punya masa kontrak yang lebih panjang. Kontrak Anda yang <b>${m.lama} pekan</b> disesuaikan menjadi <b>${m.baru} pekan</b>.<br><br>Anda berada di <b>pekan ${m.pekan}</b>. ${m.pekan<m.baru?`Sisa waktu <b>${m.baru-m.pekan} pekan</b>.`:'Masa kontrak baru ini sudah terlewati, jadi laporan majelis akan dibacakan.'}${m.dibuka?'<br><br>Kontrak yang tadinya tertutup dibuka kembali, jadi waktu Anda berjalan seperti biasa.':''}<br><br>Gedung, jemaat, kas, dan seluruh kemajuan tetap utuh. Yang berubah hanya patokan majelis:<br><br>${baris}<br><br><small>Syarat wajib: penerus pelayanan, kepercayaan 60 atau lebih, keluarga utuh, dan kas tidak minus.</small>`,[['Lanjut bermain',()=>setTimeout(lanjut)]]);
+}
+const lanjutAwal=()=>{const susul=!S.kontrak&&!S.bebas?tawaranKontrak:S.akhir===1?akhirModal:null;if(!S.nama)profilModal(susul||(()=>{if(S.panggil)panggilan()}));else if(susul)susul()};
+{const mg=migrasiKontrak();if(mg)hud();
+ if(fresh||(S.hari===1&&!S.kontrak&&!S.bebas))sambutan();else if(mg)kabarKontrak(mg,lanjutAwal);else lanjutAwal()}
 }
 </script>
 </body>
