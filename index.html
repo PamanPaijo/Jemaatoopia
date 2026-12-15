@@ -482,7 +482,7 @@ function jawab(i,j){
  return nilai;
 }
 // ---------- kantong pribadi ----------
-const RUMAH=[{n:'Perbaiki atap dan cat',p:10},{n:'Tambah kamar anak',p:20},{n:'Teras dan taman',p:35}];
+const RUMAH=[{n:'Cat ulang rumah dan perbaiki atap',p:10},{n:'Tambah kamar: perbesar bangunan ke samping',p:20},{n:'Teras marmer, pilar emas, air mancur, dan taman mewah',p:35}];
 const LIBUR=[
  {n:'Piknik sore di pantai',p:2,hari:1,kel:15,d:'Satu hari bersama keluarga.'},
  {n:'Tiga hari di Malino',p:8,hari:3,kel:30,d:'Udara dingin, telepon dimatikan.'},
@@ -495,8 +495,13 @@ function berbagi(kind,i,n){
  if(kind==='fam')effect({percaya:n>1?5:3,dalam:1,keluarga:n>1?-2:0});else{x.kenal=Math.min(6,x.kenal+1);effect({percaya:2})}
  return true;
 }
+function renovasiKunci(){
+ const r=RUMAH[S.rumahLevel];if(!r)return'';
+ if(r.tanah&&!S.owned.includes(r.tanah)){const t=PLOTS.find(q=>q.id===r.tanah);return`Beli dulu tanah "${t.n}" (${t.p} juta): berdirilah di atasnya, lalu ketuk tombol Beli tanah.`}
+ return'';
+}
 function renovasi(){
- const r=RUMAH[S.rumahLevel];if(!r||S.pribadi<r.p)return false;
+ const r=RUMAH[S.rumahLevel];if(!r||S.pribadi<r.p||renovasiKunci())return false;
  S.pribadi-=r.p;S.rumahLevel++;effect({keluarga:8,percaya:S.rumahLevel===3?-2:0});return true;
 }
 function libur(k){
@@ -627,7 +632,7 @@ const KHUSUS_PRIBADI=['ranjang','tv','kolam','mobil','lampu'];
 const jenisTanah=(x,y)=>{const p=plotAt(x,y);return p&&S.owned.includes(p.id)?S.milik[p.id]||'gereja':null};
 const diKoordinat=k=>k.split(',').map(Number);
 const objDi=j=>Object.entries(S.obj).filter(([k])=>jenisTanah(...diKoordinat(k))===j);
-RUMAH.push({n:'Lantai dua',p:50},{n:'Pagar tinggi dan garasi',p:70});
+RUMAH.push({n:'Tambah tingkat: lantai dua',p:50},{n:'Perluas ke tanah baru: pelataran marmer, air mancur, mobil sport, dan gerbang emas',p:70,tanah:'h'});
 const NILAI_RUMAH=[0,1,2,4,7,11];
 function mewah(){
  const barang=objDi('pribadi').reduce((t,[,o])=>t+(B[o].mewah||0),0);
@@ -648,6 +653,25 @@ function jamu(){
  effect({percaya:4,dalam:3});
  return{tamu:tamu.map(([,i])=>FAM[i].n),naik};
 }
+// ---------- iklan berhadiah (hanya di aplikasi Android) ----------
+const IKLAN_MAKS=3,IKLAN_UANG=1;
+const iklanAda=()=>typeof window!=='undefined'&&!!window.AndroidIklan;
+function iklanSisa(){const k=S.kontrak&&!S.akhir?pekanKe():Math.ceil(S.hari/7);if(!S.iklan||S.iklan.pk!==k)S.iklan={pk:k,n:0};return Math.max(0,IKLAN_MAKS-S.iklan.n)}
+let iklanMenunggu=null;
+function tontonIklan(){
+ if(!iklanAda())return toast('Iklan hanya tersedia di aplikasi Android.');
+ if(iklanMenunggu)return toast('Iklan sedang disiapkan.');
+ if(!iklanSisa())return toast('Jatah iklan pekan ini habis. Bisa lagi pekan depan.');
+ iklanMenunggu=String(Date.now())+Math.floor(Math.random()*1e6);
+ try{window.AndroidIklan.tampilkan(iklanMenunggu)}catch(e){iklanMenunggu=null;toast('Iklan gagal dibuka.')}
+ const t=iklanMenunggu;setTimeout(()=>{if(iklanMenunggu===t)iklanMenunggu=null},180000);
+}
+window.iklanSelesai=function(token,hadiah,pesan){
+ if(!iklanMenunggu||token!==iklanMenunggu)return;iklanMenunggu=null;
+ if(!hadiah)return toast(pesan||'Iklan belum selesai ditonton, tidak ada tambahan dana.');
+ if(!iklanSisa())return;
+ S.iklan.n++;effect({uang:IKLAN_UANG});if(window.__sesudahIklan)window.__sesudahIklan();toast(`Terima kasih. Kas gereja +${IKLAN_UANG} juta. Sisa jatah pekan ini: ${iklanSisa()}.`);
+};
 function undanganLuar(){
  if(S.slot!==0||S.energi<25||S.undangPekan===pekanKe())return false;
  S.energi-=25;S.agenda[S.hari]=['Pelayanan luar kota','Pelayanan luar kota','Perjalanan'];S.slot=3;
@@ -3022,6 +3046,7 @@ if(typeof document!=='undefined'){
 const $=id=>document.getElementById(id),c=$('c');let g=c.getContext('2d');
 let kat='furnitur',scale=3,cam={x:0,y:0},walk=[],goal=null,step=0,mode='jalan',tool='kursi',crowd=[],anakCrowd=[],crowdUntil=0,drag=null,pan={x:0,y:0},dir=1,tm=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+window.__sesudahIklan=()=>{save();hud()};
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.fam&&x.fam.length===FAM.length)S=x}catch(e){}
 const fresh=!S;if(!S)newGame();else{S={...BARU(),...S};S.warga.forEach(w=>{w.ingat=w.ingat||[];w.pergi=!!w.pergi});pulihMusafir();S.fam.forEach(f=>f.beri=f.beri||0);while(S.alur.length<FAM.length)S.alur.push({n:'a',due:S.hari,sejak:S.hari,ingat:[]});migrasiPeta()}
 function resize(){scale=clamp(Math.floor(Math.min(innerWidth,innerHeight)/(12*T)),2,3);c.width=Math.ceil(innerWidth/scale);c.height=Math.ceil(innerHeight/scale);g.imageSmoothingEnabled=false}
@@ -3241,14 +3266,79 @@ const gambarRumah=(atapWarna)=>simpan('rm'+atapWarna,()=>tepi(buat(56,56,()=>{
 })));
 function house(h){
  const x=h.x*T-cam.x,y=h.y*T-cam.y,L=h.i<0?S.rumahLevel:0;
- R('#00000030',x+2,y+45,50,6);
- if(L>4){tembokKecil(x-16,y+28,16,20,'#e8c890');R('#585868',x-14,y+36,12,12);sprite('mobil',x-16,y+36)}
- if(L>1){tembokKecil(x+49,y+28,15,20,'#f8ecc8');R('#c84838',x+47,y+22,19,7);R('#f07860',x+47,y+22,19,2);jendela_(x+51,y+33)}
+ R('#00000030',x+2,y+45,50+(L>1?14:0),6);
+ // tahap 5: sayap garasi di kiri, di atas tanah tambahan
+
+ // tahap 2: tambah kamar, sayap kanan yang jelas lebih lebar
+ if(L>1){tembokKecil(x+49,y+24,18,24,'#f8ecc8');R('#c84838',x+47,y+17,22,8);R('#f07860',x+47,y+17,22,2);jendela_(x+53,y+31);R('#a06030',x+52,y+42,10,3)}
+ // tahap 2 mewah: lis emas pada sayap kanan
+ if(L>1){R('#f0c840',x+47,y+17,22,1);R('#fff0a0',x+47,y+17,22,1);R('#f0c840',x+49,y+24,18,1)}
+ // tahap 4: lantai dua
  if(L>3){tembokKecil(x+2,y-8,44,18,'#f8ecc8');for(const d of [6,18,30])jendela_(x+d,y-4);g.save();g.translate(x-1,y-22);atap_(50,'#c84838',15);g.restore();R('#00000030',x+2,y+10,44,3)}
  g.drawImage(gambarRumah(h.i<0&&L?'#d04838':h.roof),x-5,y-9);
  if(L>3){tembokKecil(x+2,y-8,44,16,'#f8ecc8');for(const d of [6,18,30])jendela_(x+d,y-6);g.save();g.translate(x-1,y-22);atap_(50,'#c84838',15);g.restore()}
- if(L>2){for(const d of [-1,5,11,32,38,44]){R('#38a038',x+d,y+47,6,4);R(d%2?'#f85888':'#f8d830',x+d+2,y+45,3,3)}}
- if(L>4)for(let d=-16;d<66;d+=6){R('#f8c830',x+d,y+49,2,7);R('#fff0a0',x+d,y+49,2,2)}
+  // tahap 4 mewah: lis emas, jendela berbingkai emas, balkon berpagar emas, menara dan bendera
+ if(L>3){
+  R('#f0c840',x+2,y-9,44,2);R('#fff0a0',x+2,y-9,44,1);R('#f0c840',x+2,y+8,44,2);
+  for(const d of [6,18,30]){R('#f0c840',x+d-1,y-7,1,9);R('#f0c840',x+d+8,y-7,1,9);R('#f0c840',x+d-1,y-8,11,1);R('#ffe890',x+d+1,y-5,6,5)}
+  // balkon
+  R(TINTA,x-2,y+8,52,6);R('#f6f2ea',x-1,y+9,50,2);R('#f0c840',x-1,y+8,50,1);
+  for(let d=0;d<50;d+=4){R('#f0c840',x-1+d,y+11,1,3)}
+  R('#f0c840',x-1,y+14,50,1);
+  // atap emas dan menara kecil bergerbang di puncak
+  R('#f0c840',x+19,y-33,10,2);R('#fff0a0',x+19,y-33,10,1);R(TINTA,x+23,y-46,2,14);R('#f0c840',x+23,y-45,1,12);
+  {const w=Math.round(Math.sin(Date.now()/300)*1);R('#e02838',x+25,y-46,9+w,5);R('#f0c840',x+25,y-46,9+w,1)}
+  oval('#f0c840',x+24,y-33,4,3);
+  for(const ux of [x-4,x+46]){R(TINTA,ux,y+3,6,8);R('#f0c840',ux+1,y+4,4,6);R('#fff0a0',ux+1,y+4,1,6);oval('#38a048',ux+3,y,3,3)}
+ }
+ // tahap 1: cat baru berupa lis putih di bawah atap
+ if(h.i<0&&L>0){R('#ffffff',x-3,y+17,54,2)}
+ // tahap 3: teras marmer mewah, pilar emas, karpet merah, air mancur mini, lampu taman, topiari
+ if(L>2){
+  // lantai marmer berpola papan catur
+  R(TINTA,x-14,y+46,82,12);
+  for(let i=0;i<20;i++)for(let j=0;j<3;j++)R((i+j)%2?'#f2eee6':'#d8d4cc',x-13+i*4,y+47+j*4,4,4);
+  R('#c8a850',x-14,y+46,82,1);R('#c8a850',x-14,y+57,82,1);
+  // karpet merah ke pintu
+  R('#b02030',x+21,y+29,10,29);R('#e04858',x+21,y+29,2,29);R('#f0c840',x+21,y+29,10,1);R('#f0c840',x+21,y+57,10,1);
+  // dua pilar putih bertopi emas
+  for(const px of [x+11,x+35]){
+   R(TINTA,px-1,y+20,8,29);R('#f6f2ea',px,y+23,6,23);R('#d4cfc4',px+4,y+23,2,23);R('#ffffff',px,y+23,1,23);
+   R('#f0c840',px-2,y+20,10,4);R('#fff0a0',px-2,y+20,10,1);R('#f0c840',px-2,y+45,10,3);R('#b08820',px-2,y+47,10,1);
+  }
+  R('#f0c840',x+9,y+17,34,3);R('#fff0a0',x+9,y+17,34,1);
+  // air mancur mini di kiri
+  R(TINTA,x-12,y+49,14,8);R('#e8e4dc',x-11,y+50,12,6);R('#58b8f0',x-10,y+51,10,3);R('#a8e0ff',x-9,y+51,4,1);
+  R('#e8e4dc',x-6,y+44,2,8);R('#f0c840',x-7,y+43,4,2);
+  {const t=Date.now()/260;for(let k=0;k<4;k++){const u=(t+k/4)%1;g.globalAlpha=0.9*(1-u);R('#a8e8ff',x-6+Math.round(Math.sin(k*2+t)*3),y+43-Math.round(Math.sin(u*3.14)*7)+Math.round(u*6),1,2);g.globalAlpha=1}}
+  // lampu taman emas di kedua ujung
+  for(const lx of [x-16,x+60]){R(TINTA,lx,y+26,4,24);R('#c8a030',lx+1,y+28,2,22);R('#f0c840',lx-2,y+22,8,6);R('#fff7c0',lx-1,y+23,6,4);
+   g.globalAlpha=0.25+0.1*Math.sin(Date.now()/400);oval('#ffe890',lx+2,y+25,9,9);g.globalAlpha=1}
+  // topiari bulat dalam pot emas
+  for(const tx of [x+2,x+46]){R('#c8a030',tx,y+44,8,5);R('#f0c840',tx,y+44,8,1);oval('#2f8a40',tx+4,y+38,6,6);oval('#48b058',tx+3,y+36,3,3);R('#8a5a28',tx+3,y+41,2,3)}
+  // taman bunga sepanjang tepi
+  for(const d of [-8,14,26,38,56]){R('#38a038',x+d,y+58,6,3);R(d%2?'#f85888':'#f8d830',x+d+1,y+56,3,3);R('#fff',x+d+4,y+57,2,2)}
+ }
+ // tahap 5 mewah: pelataran marmer di tanah baru, air mancur besar, mobil sport, pagar emas berpintu gerbang
+ if(L>4){
+  const py=y+58;
+  R(TINTA,x-1,py-1,82,88);
+  for(let a=0;a<10;a++)for(let b=0;b<10;b++)R((a+b)%2?'#f4f0e8':'#d0cbc0',x+a*8,py+b*8,8,8);
+  R('#f0c840',x-1,py-1,82,1);R('#f0c840',x-1,py+86,82,1);R('#f0c840',x-1,py-1,1,88);R('#f0c840',x+80,py-1,1,88);
+  // karpet merah berbingkai emas menuju gerbang
+  R('#b02030',x+21,py,13,36);R('#e04858',x+21,py,2,36);R('#f0c840',x+20,py,1,36);R('#f0c840',x+34,py,1,36);R('#f0c840',x+20,py+36,15,1);
+  // air mancur besar di kiri, mobil sport di kanan
+  sprite('mancur',x+33,py+60,0,1);
+  sprite('mobil',x+51,py+21,0,1);
+  // lampu emas dan topiari kerucut
+  for(const lx of [x+1,x+76]){R(TINTA,lx,py+4,4,22);R('#c8a030',lx+1,py+6,2,20);R('#f0c840',lx-2,py,8,6);R('#fff7c0',lx-1,py+1,6,4);g.globalAlpha=0.25+0.1*Math.sin(Date.now()/400);oval('#ffe890',lx+2,py+3,9,9);g.globalAlpha=1}
+  for(const tx of [x+6,x+66]){R('#c8a030',tx,py+66,9,6);R('#f0c840',tx,py+66,9,1);R('#2f8a40',tx+1,py+52,7,14);R('#48b058',tx+2,py+54,3,8);R('#2f8a40',tx+2,py+48,5,5);R('#2f8a40',tx+3,py+45,3,4)}
+  // pagar emas berbola dan gerbang lengkung di tengah
+  for(let d=-1;d<82;d+=8){if(d>=23&&d<=39)continue;R(TINTA,x+d-1,py+78,5,12);R('#f6f2ea',x+d,py+80,3,9);R('#f0c840',x+d,py+78,3,2);oval('#f0c840',x+d+1,py+77,2,2);R('#fff0a0',x+d,py+77,1,1)}
+  R('#f0c840',x-1,py+84,24,1);R('#f0c840',x+39,py+84,42,1);
+  for(const gx of [x+18,x+40]){R(TINTA,gx-1,py+68,7,22);R('#f6f2ea',gx,py+70,5,19);R('#f0c840',gx-1,py+68,7,3);oval('#f0c840',gx+2,py+67,4,4);R('#fff0a0',gx+1,py+65,1,1)}
+  R('#f0c840',x+23,py+70,17,2);R('#fff0a0',x+23,py+70,17,1);
+ }
  // asap cerobong
  for(let i=0;i<3;i++){const t=(Date.now()/900+i/3+h.x)%1;g.globalAlpha=0.7*(1-t);oval('#ffffff',x+39+Math.round(Math.sin(t*5)*3),y-9-Math.round(t*16),2+Math.round(t*2),2+Math.round(t));g.globalAlpha=1}
  if(h.i<0){R(TINTA,x+19,y+18,12,11);R('#fff0c8',x+20,y+19,10,9);R('#905830',x+24,y+20,2,7);R('#905830',x+22,y+21,6,2)}
@@ -3416,8 +3506,8 @@ function bar(){
  const b=(a,v,t,on)=>`<button data-a="${a}" data-v="${v}" class="${on?'on':''}">${t}</button>`;
  const lama=$('bar').querySelector('.alat'),geserAlat=lama?lama.scrollLeft:0;kunciBar=kunciKini();
  $('bar').innerHTML=(mode==='bangun'&&!S.lipat?`<div class="row kat">${Object.entries(KATEGORI).map(([k,[n]])=>b('kat',k,n,kat===k)).join('')}</div><div class="row alat">${kat==='alat'?b('menu','warna','🎨 Warna')+b('tool','pindah','✋ Pindah',tool==='pindah')+b('tool','putar','↻ Putar barang',tool==='putar')+b('tool','simpan','📦 Simpan',tool==='simpan')+b('tool','jual','💰 Jual',tool==='jual')+b('menu','gudang','🗄 Gudang'):b('putar','','↻ Arah '+['0°','90°','180°','270°'][S.putar||0])+KATEGORI[kat][1].map(k=>{const v=B[k],n=stok('gereja',k)+stok('pribadi',k);return b('tool',k,`${v.n} ${n?'📦'+n:(S.diskon>=S.hari?'🏷'+hargaBangun(v):v.p)}`,tool===k)}).join('')}</div>`:'')+
- `<div class="row konteks">${b('lipat','',S.lipat?'▲ Menu':'▼ Tutup menu')}${dalamGereja()?b('menu','gereja','⛪ Pelayanan gereja',true):''}${(S.keluhan||[]).length?b('menu','suara',`🗣 Suara jemaat (${S.keluhan.length})`,true):''}${areaDi(S.x)>0?b('menu','emper','🛌 Tidur di emper'):''}</div>`+
- (S.lipat?'':`<div class="row nav">${b('mode','jalan','🚶 Jalan',mode==='jalan')}${b('mode','bangun','🧱 Bangun',mode==='bangun')}${b('menu','jadwal','📅 Jadwal')}${b('menu','panggilan','📜 Pelayanan')}${b('menu','tim','👥 Tim')}${b('menu','rumah','🏡 Rumahku')}${b('menu','staf','🧑‍💼 Staf')}${b('menu','tanah','🗺 Tanah')}${b('menu','toko','🏪 Toko')}${b('menu','bantuan','❔')}${b('menu','ulang','🔄 Ulang')}</div>`);
+ `<div class="row konteks">${b('lipat','',S.lipat?'▲ Menu':'▼ Tutup menu')}${dalamGereja()?b('menu','gereja','⛪ Pelayanan gereja',true):''}${dekatRumah()?b('menu','rumah','🏡 Rumahku',true):''}${tanahDijual()?b('menu','belitanah',`🏷 Beli tanah (${tanahDijual().p} jt)`,true):''}${(S.keluhan||[]).length?b('menu','suara',`🗣 Suara jemaat (${S.keluhan.length})`,true):''}${areaDi(S.x)>0?b('menu','emper','🛌 Tidur di emper'):''}</div>`+
+ (S.lipat?'':`<div class="row nav">${b('mode','jalan','🚶 Jalan',mode==='jalan')}${b('mode','bangun','🧱 Bangun',mode==='bangun')}${b('menu','jadwal','📅 Jadwal')}${b('menu','panggilan','📜 Pelayanan')}${b('menu','tim','👥 Tim')}${b('menu','staf','🧑‍💼 Staf')}${b('menu','toko','🏪 Toko')}${b('menu','bantuan','❔')}${b('menu','ulang','🔄 Ulang')}</div>`);
  const baru=$('bar').querySelector('.alat');if(baru)baru.scrollLeft=geserAlat;
  $('toast').style.bottom=($('bar').offsetHeight+8)+'px';
 }
@@ -3579,7 +3669,7 @@ function menu(m){
  if(m==='suara')return suaraModal();
  if(m==='emper')return emperModal();
  if(m==='staf')return stafModal();
- if((m==='tanah'||m==='gereja')&&areaDi(S.x)!==0)return note('Di luar kota','Kembali dulu ke Kota Lama: berjalanlah ke ujung jalan, lalu pilih Kota Lama.');
+ if((m==='tanah'||m==='belitanah'||m==='gereja')&&areaDi(S.x)!==0)return note('Di luar kota','Kembali dulu ke Kota Lama: berjalanlah ke ujung jalan, lalu pilih Kota Lama.');
  if(m==='jadwal')return jadwal();
  if(m==='panggilan')return panggilanModal();
  if(m==='ulang')return ulangModal();
@@ -3609,6 +3699,7 @@ function menu(m){
    ['Tutup',null]]);
  }
  if(m==='tanah')return tanahModal();
+ if(m==='belitanah')return beliTanahModal();
  if(m==='bantuan')modal('Cara bermain','<b>Jalan:</b> ketuk tempat tujuan, atau tombol panah.<br><b>Berkunjung:</b> ketuk rumah. Bintang kuning menunjukkan pertumbuhan keluarga.<br><b>Bangun:</b> pilih barang, ketuk petak di tanah gereja. Geser layar untuk melihat sekitar. Kursi dihitung bila berada di atas lantai.<br><b>Waktu:</b> tiap hari ada pagi, siang, malam. Kunjungan dan pelayanan memakai satu waktu dan energi.<br><b>Rumah Anda:</b> saat teduh, persiapan khotbah, keluarga, istirahat, tidur.<br><b>Tanda:</b> ! panggilan mendadak, * janji, ? penanya iman, ♥ jemaat baru.<br><b>Keuangan rumah:</b> kebutuhan mendadak bisa muncul. Persembahan pribadi ada di Kantong pribadi.<br><b>Kemalaman di luar kota:</b> pilih 🛌 Tidur di emper.<br><b>Daerah:</b> berjalan ke ujung jalan yang terputus (🧭) membawa Anda ke pasar, kampung nelayan, dan perbukitan kampus.<br><b>Staf:</b> tombol 🧑‍💼 untuk gaji, staf, dan kendaraan.<br><b>Menu:</b> ▲/▼ untuk membuka atau menutup. Tombol ⛪ muncul saat Anda di dalam gereja, termasuk untuk galang dana.<br><b>Sakit:</b> tidur dengan energi 25 ke bawah dua malam beruntun, atau 5 ke bawah, membuat Anda sakit.<br><b>Awal bulan (tiap 4 pekan):</b> perpuluhan masuk kas, kadang ada donatur.<br><b>Toko:</b> usaha gereja menambah kas tiap Minggu, masing-masing dengan syarat dan dampaknya.<br><b>Gudang:</b> 📦 Simpan memindahkan barang ke gudang, 💰 Jual memberi setengah harga beli. Barang di gudang dipasang tanpa biaya.<br><b>Pindah:</b> di tab Bangun, pilih ✋, ketuk barang, lalu ketuk tujuan.<br><b>Babak:</b> perjalanan terbagi empat babak, masing-masing dengan satu krisis yang buahnya baru terlihat sepekan kemudian. Di tengah kontrak ada evaluasi majelis.<br><b>Suara jemaat:</b> keluhan tentang fasilitas muncul sesudah ibadah. Penuhi, jelaskan, atau abaikan. Yang dibiarkan tiga Minggu membuat orang pindah. Tidak semua keinginan adalah kebutuhan.<br><b>Album Titipan:</b> buka lewat 📜 Panggilan.<br><b>Warga:</b> ketuk orang yang berjalan untuk menyapa.<br>Tokoh dan percakapan bersifat rekaan. Hormati pilihan orang: iman tidak bisa dipaksa atau dibeli.<br><br>Pilih kontrak 36, 48, atau 72 pekan. Setelah selesai, Anda boleh lanjut bermain bebas. Setiap pilihan berdampak.',[['Mengerti',null],['⚡ Biaya energi dan waktu',()=>setTimeout(biayaModal)],['👤 Ubah nama atau gender',()=>setTimeout(profilModal)],['🎵 Musik: nyalakan atau matikan',()=>gantiMusik()],['🔊 Suara: nyalakan atau matikan',()=>{S.suara=S.suara?0:1;toast(S.suara?'Suara aktif':'Suara mati')}],['Mulai dari awal',()=>setTimeout(ulangModal)]]);
 }
 $('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;const {a,v}=b.dataset;
@@ -3630,7 +3721,7 @@ function tap(sx,sy){
    if(!pegang){if(!(S.obj[key(x,y)]||(S.atas&&S.atas[key(x,y)]))||!owned(x,y))return toast('Ketuk barang milik Anda yang ingin dipindah.');pegang=[x,y];return toast('Terpilih. Ketuk tempat tujuan.')}
    const salah=pindahBarang(pegang[0],pegang[1],x,y);if(!salah){pegang=null;bunyi('ketuk')}toast(salah||'Barang dipindahkan.');save();return;
   }
-  const p=plotAt(x,y);if(p&&!S.owned.includes(p.id))return menu('tanah');
+  const p=plotAt(x,y);if(p&&!S.owned.includes(p.id))return beliTanahModal(p);
   const geser=($('bar').querySelector('.alat')||{}).scrollLeft||0;toast(tool==='simpan'?simpanBarang(x,y):tool==='jual'?jualBarang(x,y):place(tool,x,y));bar();if($('bar').querySelector('.alat'))$('bar').querySelector('.alat').scrollLeft=geser;hud();save();return;
  }
  const h=houseAt(x,y);let tx=x,ty=y;goal=null;sasar=null;
@@ -3726,7 +3817,7 @@ function dompet(){
  modal(`Kantong Pribadi<small>Saldo ${S.pribadi} juta · honor masuk tiap Minggu</small>`,'Uang ini milik keluarga Anda.'+(S.utang?`<br>Sisa pinjaman ke kas gereja: ${S.utang} juta.`:''),[
   ...(S.tagihan?[[`🏠 ${TAGIHAN[S.tagihan.j].n}<small>Butuh ${S.tagihan.p} juta, belum diselesaikan</small>`,()=>setTimeout(()=>tagihanModal())]]:[]),
   ['💝 Beri persembahan ke gereja<small>Dari saldo pribadi ke kas gereja</small>',()=>setTimeout(persembahanModal)],
-  r?[`Renovasi: ${r.n}<small>${r.p} juta. Rumah lebih nyaman, tidur lebih pulih.</small>`,()=>{renovasi();toast('Rumah Anda diperbarui.')},S.pribadi<r.p]:['Rumah sudah selesai direnovasi',null,true],
+  r?[`Renovasi: ${r.n}<small>${r.p} juta. Rumah lebih nyaman, tidur lebih pulih.${renovasiKunci()?`<br>🔒 ${renovasiKunci()}`:''}</small>`,()=>{renovasi();toast('Rumah Anda diperbarui.')},S.pribadi<r.p||!!renovasiKunci()]:['Rumah sudah selesai direnovasi',null,true],
   ...LIBUR.map((l,k)=>[`${l.n}<small>${l.p} juta, ${l.hari} hari. ${l.d}${S.slot?' Hanya bisa berangkat pagi.':''}</small>`,()=>{const o=libur(k);crowd=[];setTimeout(()=>note('Pulang berlibur','Keluarga Anda segar kembali.'+(o.length?'<br><br><b>Selama Anda pergi:</b><br>'+o.join('<br>'):'')))},S.slot!==0||S.pribadi<l.p]),
   ['Kembali',null]]);
 }
@@ -3780,6 +3871,15 @@ function warnaModal(){
  modal('Warna dan Atap',`Dinding: <b>${nd[S.cat]}</b><br>Atap: <b>${na[S.atap]}</b>`,[
   ['Ganti warna dinding',()=>{S.cat=(S.cat+1)%4;setTimeout(warnaModal)}],['Ganti atap',()=>{S.atap=(S.atap+1)%4;setTimeout(warnaModal)}],['Selesai',null]]);
 }
+const tanahDijual=()=>{const p=plotAt(S.x,S.y);return p&&p.id!=='a'&&!S.owned.includes(p.id)?p:null};
+const dekatRumah=()=>{if(areaDi(S.x)!==0)return false;const p=plotAt(S.x,S.y);if(p&&p.j==='pribadi'&&S.owned.includes(p.id))return true;return Math.abs(S.x-31.5)<=4&&Math.abs(S.y-16.5)<=4};
+function beliTanahModal(p){
+ p=p||tanahDijual();if(!p)return;
+ const pr=p.j==='pribadi',boleh=menempel(p),dana=pr?S.pribadi:S.uang;
+ modal(`🏷 ${p.n} dijual<small>${p.w}×${p.h} petak · ${p.p} juta dari ${pr?'saldo pribadi':'kas gereja'}</small>`,
+  `${pr?'Tanah untuk rumah Anda.':'Tanah untuk komplek gereja.'}<br>Kas gereja: ${S.uang} juta · Saldo pribadi: ${S.pribadi} juta`+(boleh?'':'<br><br>🔒 Beli dulu petak yang menempel di sebelahnya.')+(dana<p.p?'<br><br>🔒 Dana belum cukup.':''),
+  [[`Beli tanah ini<small>${p.p} juta</small>`,()=>{if(!buyPlot(p))return;mode='bangun';pan={x:(p.x+p.w/2-S.x)*T,y:(p.y+p.h/2-S.y)*T};bar();bunyi('baik');toast('Tanah dibeli. Silakan bangun.')},!boleh||dana<p.p],['Nanti saja',null]]);
+}
 function tanahModal(){
  const o=[];
  for(const p of [...PLOTS].sort((a,b)=>(a.j?1:0)-(b.j?1:0))){
@@ -3799,10 +3899,8 @@ function rumahModal(){
   ['Orang berada lebih mau mendengar Anda, kadang disertai "tanda terima kasih".',buka?'Karena pintunya terbuka, gunjingan mereda.':'Jemaat sederhana sungkan, gunjingan tumbuh, pencari "berkat kaya" berdatangan.']][k];
  modal(`Rumahku: ${NAMA_KELAS[k]}<small>Nilai kemewahan ${mewah()} · daya jamu ${kursiRumah()} orang · saldo ${S.pribadi} juta</small>`,
   `${dampak[0]}<br>${dampak[1]}<br><br><i>Pertanyaannya bukan hanya seberapa besar rumah itu, melainkan untuk siapa pintunya terbuka (1 Petrus 4:9).</i>`+(S.budi>=2?'<br><br>⚠️ Anda mulai berutang budi kepada pemberi hadiah.':''),[
-  r?[`Perbesar rumah: ${r.n}<small>${r.p} juta</small>`,()=>{renovasi();bunyi('baik');setTimeout(rumahModal)},S.pribadi<r.p]:['Rumah sudah paling besar',null,true],
-  [`Buka rumah: jamu makan<small>2 juta, 20 energi, 1 waktu</small>`,()=>{const h=jamu();if(h)setTimeout(()=>note('Meja makan',`Datang: ${h.tamu.join(', ')||'beberapa tetangga'}.`+(h.naik.length?`<br><b>Makin terbuka: ${h.naik.join(', ')}</b>`:'')))},S.pribadi<2||!bisa(20)],
-  ['Beli tanah pribadi',()=>setTimeout(tanahModal)],
-  ['Liburan dan kantong pribadi',()=>setTimeout(dompet)],['Tutup',null]]);
+  r?[`Tahap ${S.rumahLevel+1} dari ${RUMAH.length}: ${r.n}<small>${r.p} juta${renovasiKunci()?`<br>🔒 ${renovasiKunci()}`:''}</small>`,()=>{renovasi();bunyi('baik');setTimeout(rumahModal)},S.pribadi<r.p||!!renovasiKunci()]:[`Renovasi selesai (${RUMAH.length} tahap)`,null,true],
+  ['Tutup',null]]);
 }
 function musimModal(){
  const m=musimPekan(S.hari);if(!m||!S.musim)return;
@@ -4038,8 +4136,11 @@ function panggilanModal(){
   ...(S.estafetSiap?[[`🔥 Estafet Tiga Daerah hari ini<small>Obor syukur dibawa dari Pasar Sentral, Kampung Nelayan, sampai Perbukitan Kampus.</small>`,()=>setTimeout(()=>estafetMulai(false))]]:[]),
   ...tombolEvBaru(),
   ...(S.kulinerSiap?[[`🍲 Festival Kuliner hari ini<small>Stan gereja di Pasar Sentral. Masak bersama tim, layani warga.</small>`,()=>setTimeout(kulinerMulai)]]:[]),
+  ...(iklanAda()?[[`🎬 Tonton iklan, kas +${IKLAN_UANG} juta<small>${iklanSisa()?`Sisa ${iklanSisa()} dari ${IKLAN_MAKS} iklan pekan ini. Tanpa energi dan waktu.`:'Jatah pekan ini habis. Bisa lagi pekan depan.'}</small>`,()=>tontonIklan(),!iklanSisa()]]:[]),
   [`✈️ Terima pelayanan luar kota<small>${S.undangPekan===pekanKe()?'Pekan ini sudah. Bisa lagi pekan depan.':'Honor pribadi 3 juta, 25 energi, seharian. Harus berangkat pagi. Maksimal sekali sepekan.'}</small>`,()=>{if(undanganLuar())toast('Anda pulang larut. Honor 3 juta masuk saldo pribadi.')},S.slot!==0||S.energi<25||S.undangPekan===pekanKe()],
-  [`🌱 Sedang bertumbuh<small${(S.benih||[]).length} benih · ${S.panen||0} sudah tampak buahnya</small>`,()=>setTimeout(benihModal)],
+  [`🍲 Buka rumah: jamu makan<small>20 energi, 1 waktu, 2 juta dari saldo pribadi. Warga makin terbuka.</small>`,()=>{const h=jamu();if(h)setTimeout(()=>note('Meja makan',`Datang: ${h.tamu.join(', ')||'beberapa tetangga'}.`+(h.naik.length?`<br><b>Makin terbuka: ${h.naik.join(', ')}</b>`:'')))},S.pribadi<2||!bisa(20)],
+  ['👛 Liburan dan kantong pribadi<small>Saldo pribadi, persembahan, liburan keluarga</small>',()=>setTimeout(dompet)],
+  [`🌱 Sedang bertumbuh<small>${(S.benih||[]).length} benih · ${S.panen||0} sudah tampak buahnya</small>`,()=>setTimeout(benihModal)],
   ['📖 Album Titipan<small>Catatan hidup yang berubah</small>',()=>setTimeout(()=>albumModal())],
   ...(S.bisik>=KISAH.length&&!S.surat?[['Surati Pak Yohanes<small>10 energi, 1 waktu</small>',()=>{const h=suratiYohanes();if(h)setTimeout(()=>note('Surat balasan',h))},!bisa(10)]]:[]),
   ...(!S.kontrak?[['Ambil masa kontrak',()=>setTimeout(pilihKontrak)]]:[]),
@@ -4185,7 +4286,7 @@ function galangModal(){
   ['Tutup',null]]);
 }
 let kunciBar='';
-const kunciKini=()=>`${dalamGereja()?1:0}:${areaDi(S.x)}:${(S.keluhan||[]).length}`;
+const kunciKini=()=>`${dalamGereja()?1:0}:${areaDi(S.x)}:${(S.keluhan||[]).length}:${dekatRumah()?1:0}:${(tanahDijual()||{}).id||''}:${S.owned.length}`;
 // ----- babak dan album -----
 function babakModal(lanjut){
  const a=agendaBabak();if(!a)return false;
