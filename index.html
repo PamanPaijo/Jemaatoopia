@@ -3417,7 +3417,7 @@ function bar(){
  const lama=$('bar').querySelector('.alat'),geserAlat=lama?lama.scrollLeft:0;kunciBar=kunciKini();
  $('bar').innerHTML=(mode==='bangun'&&!S.lipat?`<div class="row kat">${Object.entries(KATEGORI).map(([k,[n]])=>b('kat',k,n,kat===k)).join('')}</div><div class="row alat">${kat==='alat'?b('menu','warna','🎨 Warna')+b('tool','pindah','✋ Pindah',tool==='pindah')+b('tool','putar','↻ Putar barang',tool==='putar')+b('tool','simpan','📦 Simpan',tool==='simpan')+b('tool','jual','💰 Jual',tool==='jual')+b('menu','gudang','🗄 Gudang'):b('putar','','↻ Arah '+['0°','90°','180°','270°'][S.putar||0])+KATEGORI[kat][1].map(k=>{const v=B[k],n=stok('gereja',k)+stok('pribadi',k);return b('tool',k,`${v.n} ${n?'📦'+n:(S.diskon>=S.hari?'🏷'+hargaBangun(v):v.p)}`,tool===k)}).join('')}</div>`:'')+
  `<div class="row konteks">${b('lipat','',S.lipat?'▲ Menu':'▼ Tutup menu')}${dalamGereja()?b('menu','gereja','⛪ Pelayanan gereja',true):''}${(S.keluhan||[]).length?b('menu','suara',`🗣 Suara jemaat (${S.keluhan.length})`,true):''}${areaDi(S.x)>0?b('menu','emper','🛌 Tidur di emper'):''}</div>`+
- (S.lipat?'':`<div class="row nav">${b('mode','jalan','🚶 Jalan',mode==='jalan')}${b('mode','bangun','🧱 Bangun',mode==='bangun')}${b('menu','jadwal','📅 Jadwal')}${b('menu','panggilan','📜 Pelayanan')}${b('menu','tim','👥 Tim')}${b('menu','rumah','🏡 Rumahku')}${b('menu','daerah','🧭 Daerah')}${b('menu','staf','🧑‍💼 Staf')}${b('menu','tanah','🗺 Tanah')}${b('menu','toko','🏪 Toko')}${b('menu','bantuan','❔')}${b('menu','ulang','🔄 Ulang')}</div>`);
+ (S.lipat?'':`<div class="row nav">${b('mode','jalan','🚶 Jalan',mode==='jalan')}${b('mode','bangun','🧱 Bangun',mode==='bangun')}${b('menu','jadwal','📅 Jadwal')}${b('menu','panggilan','📜 Pelayanan')}${b('menu','tim','👥 Tim')}${b('menu','rumah','🏡 Rumahku')}${b('menu','staf','🧑‍💼 Staf')}${b('menu','tanah','🗺 Tanah')}${b('menu','toko','🏪 Toko')}${b('menu','bantuan','❔')}${b('menu','ulang','🔄 Ulang')}</div>`);
  const baru=$('bar').querySelector('.alat');if(baru)baru.scrollLeft=geserAlat;
  $('toast').style.bottom=($('bar').offsetHeight+8)+'px';
 }
@@ -3579,7 +3579,7 @@ function menu(m){
  if(m==='suara')return suaraModal();
  if(m==='emper')return emperModal();
  if(m==='staf')return stafModal();
- if((m==='tanah'||m==='gereja')&&areaDi(S.x)!==0)return note('Di luar kota','Kembali dulu ke Kota Lama lewat tombol 🧭 Daerah.');
+ if((m==='tanah'||m==='gereja')&&areaDi(S.x)!==0)return note('Di luar kota','Kembali dulu ke Kota Lama: berjalanlah ke ujung jalan, lalu pilih Kota Lama.');
  if(m==='jadwal')return jadwal();
  if(m==='panggilan')return panggilanModal();
  if(m==='ulang')return ulangModal();
@@ -3609,7 +3609,7 @@ function menu(m){
    ['Tutup',null]]);
  }
  if(m==='tanah')return tanahModal();
- if(m==='bantuan')modal('Cara bermain','<b>Jalan:</b> ketuk tempat tujuan, atau tombol panah.<br><b>Berkunjung:</b> ketuk rumah. Bintang kuning menunjukkan pertumbuhan keluarga.<br><b>Bangun:</b> pilih barang, ketuk petak di tanah gereja. Geser layar untuk melihat sekitar. Kursi dihitung bila berada di atas lantai.<br><b>Waktu:</b> tiap hari ada pagi, siang, malam. Kunjungan dan pelayanan memakai satu waktu dan energi.<br><b>Rumah Anda:</b> saat teduh, persiapan khotbah, keluarga, istirahat, tidur.<br><b>Tanda:</b> ! panggilan mendadak, * janji, ? penanya iman, ♥ jemaat baru.<br><b>Keuangan rumah:</b> kebutuhan mendadak bisa muncul. Persembahan pribadi ada di Kantong pribadi.<br><b>Kemalaman di luar kota:</b> pilih 🛌 Tidur di emper.<br><b>Daerah:</b> tombol 🧭 membawa Anda ke pasar, kampung nelayan, dan perbukitan kampus.<br><b>Staf:</b> tombol 🧑‍💼 untuk gaji, staf, dan kendaraan.<br><b>Menu:</b> ▲/▼ untuk membuka atau menutup. Tombol ⛪ muncul saat Anda di dalam gereja, termasuk untuk galang dana.<br><b>Sakit:</b> tidur dengan energi 25 ke bawah dua malam beruntun, atau 5 ke bawah, membuat Anda sakit.<br><b>Awal bulan (tiap 4 pekan):</b> perpuluhan masuk kas, kadang ada donatur.<br><b>Toko:</b> usaha gereja menambah kas tiap Minggu, masing-masing dengan syarat dan dampaknya.<br><b>Gudang:</b> 📦 Simpan memindahkan barang ke gudang, 💰 Jual memberi setengah harga beli. Barang di gudang dipasang tanpa biaya.<br><b>Pindah:</b> di tab Bangun, pilih ✋, ketuk barang, lalu ketuk tujuan.<br><b>Babak:</b> perjalanan terbagi empat babak, masing-masing dengan satu krisis yang buahnya baru terlihat sepekan kemudian. Di tengah kontrak ada evaluasi majelis.<br><b>Suara jemaat:</b> keluhan tentang fasilitas muncul sesudah ibadah. Penuhi, jelaskan, atau abaikan. Yang dibiarkan tiga Minggu membuat orang pindah. Tidak semua keinginan adalah kebutuhan.<br><b>Album Titipan:</b> buka lewat 📜 Panggilan.<br><b>Warga:</b> ketuk orang yang berjalan untuk menyapa.<br>Tokoh dan percakapan bersifat rekaan. Hormati pilihan orang: iman tidak bisa dipaksa atau dibeli.<br><br>Pilih kontrak 36, 48, atau 72 pekan. Setelah selesai, Anda boleh lanjut bermain bebas. Setiap pilihan berdampak.',[['Mengerti',null],['⚡ Biaya energi dan waktu',()=>setTimeout(biayaModal)],['👤 Ubah nama atau gender',()=>setTimeout(profilModal)],['🎵 Musik: nyalakan atau matikan',()=>gantiMusik()],['🔊 Suara: nyalakan atau matikan',()=>{S.suara=S.suara?0:1;toast(S.suara?'Suara aktif':'Suara mati')}],['Mulai dari awal',()=>setTimeout(ulangModal)]]);
+ if(m==='bantuan')modal('Cara bermain','<b>Jalan:</b> ketuk tempat tujuan, atau tombol panah.<br><b>Berkunjung:</b> ketuk rumah. Bintang kuning menunjukkan pertumbuhan keluarga.<br><b>Bangun:</b> pilih barang, ketuk petak di tanah gereja. Geser layar untuk melihat sekitar. Kursi dihitung bila berada di atas lantai.<br><b>Waktu:</b> tiap hari ada pagi, siang, malam. Kunjungan dan pelayanan memakai satu waktu dan energi.<br><b>Rumah Anda:</b> saat teduh, persiapan khotbah, keluarga, istirahat, tidur.<br><b>Tanda:</b> ! panggilan mendadak, * janji, ? penanya iman, ♥ jemaat baru.<br><b>Keuangan rumah:</b> kebutuhan mendadak bisa muncul. Persembahan pribadi ada di Kantong pribadi.<br><b>Kemalaman di luar kota:</b> pilih 🛌 Tidur di emper.<br><b>Daerah:</b> berjalan ke ujung jalan yang terputus (🧭) membawa Anda ke pasar, kampung nelayan, dan perbukitan kampus.<br><b>Staf:</b> tombol 🧑‍💼 untuk gaji, staf, dan kendaraan.<br><b>Menu:</b> ▲/▼ untuk membuka atau menutup. Tombol ⛪ muncul saat Anda di dalam gereja, termasuk untuk galang dana.<br><b>Sakit:</b> tidur dengan energi 25 ke bawah dua malam beruntun, atau 5 ke bawah, membuat Anda sakit.<br><b>Awal bulan (tiap 4 pekan):</b> perpuluhan masuk kas, kadang ada donatur.<br><b>Toko:</b> usaha gereja menambah kas tiap Minggu, masing-masing dengan syarat dan dampaknya.<br><b>Gudang:</b> 📦 Simpan memindahkan barang ke gudang, 💰 Jual memberi setengah harga beli. Barang di gudang dipasang tanpa biaya.<br><b>Pindah:</b> di tab Bangun, pilih ✋, ketuk barang, lalu ketuk tujuan.<br><b>Babak:</b> perjalanan terbagi empat babak, masing-masing dengan satu krisis yang buahnya baru terlihat sepekan kemudian. Di tengah kontrak ada evaluasi majelis.<br><b>Suara jemaat:</b> keluhan tentang fasilitas muncul sesudah ibadah. Penuhi, jelaskan, atau abaikan. Yang dibiarkan tiga Minggu membuat orang pindah. Tidak semua keinginan adalah kebutuhan.<br><b>Album Titipan:</b> buka lewat 📜 Panggilan.<br><b>Warga:</b> ketuk orang yang berjalan untuk menyapa.<br>Tokoh dan percakapan bersifat rekaan. Hormati pilihan orang: iman tidak bisa dipaksa atau dibeli.<br><br>Pilih kontrak 36, 48, atau 72 pekan. Setelah selesai, Anda boleh lanjut bermain bebas. Setiap pilihan berdampak.',[['Mengerti',null],['⚡ Biaya energi dan waktu',()=>setTimeout(biayaModal)],['👤 Ubah nama atau gender',()=>setTimeout(profilModal)],['🎵 Musik: nyalakan atau matikan',()=>gantiMusik()],['🔊 Suara: nyalakan atau matikan',()=>{S.suara=S.suara?0:1;toast(S.suara?'Suara aktif':'Suara mati')}],['Mulai dari awal',()=>setTimeout(ulangModal)]]);
 }
 $('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;const {a,v}=b.dataset;
  if(a==='mode'){mode=v;walk=[];goal=null;pegang=null;tujuanTempat=null;if(v==='jalan')pan={x:0,y:0}}
@@ -3659,7 +3659,17 @@ const AWAL=[[5,8],[10,8],[20,8],[29,8],[29,12],[29,22],[6,25],[12,25],[22,25],[3
 const jalan=AWAL.map(([x,y])=>({x,y,px:x,py:y,dx:1,dy:0}));
 let sasar=null,wt=0,pegang=null,tujuanTempat=null;
 function sinkronJalan(){if(jalan.length>WARGA.length)jalan.length=WARGA.length;while(jalan.length<WARGA.length){const [x,y]=AWAL[Math.floor(Math.random()*AWAL.length)];jalan.push({x,y,px:x,py:y,dx:1,dy:0})}}
+let tepiAkhir='';
+function cekUjungJalan(){
+ if($('modal').style.display==='flex'||mode!=='jalan'){return}
+ const a=areaDi(S.x);if(a<0)return;const A=AREA[a],k=S.x+','+S.y;
+ const ujung=road(S.x,S.y)&&(S.x===A.x0||S.x===A.x1-1);
+ if(!ujung){tepiAkhir='';return}
+ if(tepiAkhir===k)return;tepiAkhir=k;walk=[];goal=null;sasar=null;tujuanTempat=null;
+ toast('Ujung jalan. Jalan ini menuju daerah lain.');setTimeout(daerahModal,250);
+}
 function gerakWarga(t){
+ cekUjungJalan();
  if(t-wt>650){wt=t;jalan.forEach((n,i)=>{
   if(sasar===i||$('modal').style.display==='flex'||rnd()<0.35||Math.abs(n.x-S.x)+Math.abs(n.y-S.y)<=2)return;
   const ok=[[1,0],[-1,0],[0,1],[0,-1]].filter(([a,b])=>road(n.x+a,n.y+b)&&walkable(n.x+a,n.y+b)&&n.x+a<W&&n.x+a>=0&&n.y+b<H);
@@ -4029,7 +4039,7 @@ function panggilanModal(){
   ...tombolEvBaru(),
   ...(S.kulinerSiap?[[`🍲 Festival Kuliner hari ini<small>Stan gereja di Pasar Sentral. Masak bersama tim, layani warga.</small>`,()=>setTimeout(kulinerMulai)]]:[]),
   [`✈️ Terima pelayanan luar kota<small>${S.undangPekan===pekanKe()?'Pekan ini sudah. Bisa lagi pekan depan.':'Honor pribadi 3 juta, 25 energi, seharian. Harus berangkat pagi. Maksimal sekali sepekan.'}</small>`,()=>{if(undanganLuar())toast('Anda pulang larut. Honor 3 juta masuk saldo pribadi.')},S.slot!==0||S.energi<25||S.undangPekan===pekanKe()],
-  [`🌱 Sedang bertumbuh<small>${(S.benih||[]).length} benih · ${S.panen||0} sudah tampak buahnya</small>`,()=>setTimeout(benihModal)],
+  [`🌱 Sedang bertumbuh<small${(S.benih||[]).length} benih · ${S.panen||0} sudah tampak buahnya</small>`,()=>setTimeout(benihModal)],
   ['📖 Album Titipan<small>Catatan hidup yang berubah</small>',()=>setTimeout(()=>albumModal())],
   ...(S.bisik>=KISAH.length&&!S.surat?[['Surati Pak Yohanes<small>10 energi, 1 waktu</small>',()=>{const h=suratiYohanes();if(h)setTimeout(()=>note('Surat balasan',h))},!bisa(10)]]:[]),
   ...(!S.kontrak?[['Ambil masa kontrak',()=>setTimeout(pilihKontrak)]]:[]),
