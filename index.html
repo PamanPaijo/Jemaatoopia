@@ -3154,7 +3154,7 @@ function tampilWarga(i){
  let h=0;for(const k of n)h=(h*31+k.charCodeAt(0))>>>0;
  const b=ciriWarga(n),pr=b.includes('w');let c=b;
  if(h%3===0)c+='s';if(h%5===1)c+='p';if(h%4===2&&!pr)c+='b';if(h%7===3)c+='g';if(h%6===4&&!c.includes('t'))c+='c';
- return{rambut:PAL_RAMBUT[(h>>3)%PAL_RAMBUT.length],ciri:[...new Set(c)].join('')};
+ return{rambut:PAL_RAMBUT[(h>>>3)%PAL_RAMBUT.length],ciri:[...new Set(c)].join('')};
 }
 // ----- barang -----
 // videotron: tipis dan sangat lebar seperti layar bioskop (tiga petak)
