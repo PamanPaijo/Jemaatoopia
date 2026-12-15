@@ -649,9 +649,9 @@ function jamu(){
  return{tamu:tamu.map(([,i])=>FAM[i].n),naik};
 }
 function undanganLuar(){
- if(S.slot!==0||S.energi<25)return false;
- S.energi-=25;S.agenda[S.hari]=['Khotbah luar kota','Khotbah luar kota','Perjalanan'];S.slot=3;
- const sering=S.undang&&S.hari-S.undang<14;S.undang=S.hari;S.pribadi+=7;effect({dalam:-2,keluarga:-5,percaya:sering?-5:0});return true;
+ if(S.slot!==0||S.energi<25||S.undangPekan===pekanKe())return false;
+ S.energi-=25;S.agenda[S.hari]=['Pelayanan luar kota','Pelayanan luar kota','Perjalanan'];S.slot=3;
+ const sering=S.undang&&S.hari-S.undang<14;S.undang=S.hari;S.undangPekan=pekanKe();S.pribadi+=3;effect({dalam:-2,keluarga:-5,percaya:sering?-5:0});return true;
 }
 // dampak mingguan gaya hidup
 function dampakRumah(r){
@@ -3129,6 +3129,9 @@ function sosok(baju,rambut,arah,f,ciri){return simpan(['o',baju,rambut,arah,f,ci
   else{R(rambut,8,4,5,4);R(rambut,4,4,2,1);R(TINTA,5,6,1,2);R('#f09080',5,8,2,1)}
   if(ciri.includes('w')){R(rambut,2,4,2,7);R(rambut,arah===0?12:11,4,2,7);if(arah===1)R(rambut,4,8,8,4)}
   if(ciri.includes('t')){R('#d8d8e0',3,1,10,2);R('#d8d8e0',4,0,8,1)}
+  if(ciri.includes('b')){if(arah===0){R(rambut,4,8,8,1);R(rambut,5,9,6,1)}else if(arah===1){R(rambut,4,8,8,2)}else R(rambut,5,8,4,2)}
+  if(ciri.includes('g')){if(arah===0){R('#202028',4,5,4,1);R('#202028',9,5,4,1);R('#202028',8,5,1,1)}else if(arah>1)R('#202028',4,5,4,1)}
+  if(ciri.includes('c')){const tp=teduh_(baju,-0.35);R(tp,3,1,10,2);R(tp,4,0,8,1);if(arah===0)R(tp,3,3,10,1);else if(arah>1)R(tp,2,3,4,1)}
  if(ciri.includes('k')){
    // baju pendeta: kemeja gelap, kerah putih, kalung salib; wanita memakai rok panjang
    if(ciri.includes('w')){R(baju,4,15,8,2);R(baju,3,17,10,1);R(teduh_(baju,0.25),6,15,1,3)}
@@ -3144,6 +3147,15 @@ function person(px,py,baju,rambut,f,arah=0,ciri=''){
 }
 const arahDari=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):dy<0?1:0;
 const ciriWarga=n=>(/^(Bu|Kak|Mama|Ibu)/.test(n)?'w':'')+(/^(Om|Daeng)/.test(n)?'t':'')+(/Basri|Joko|Tola|Rahmat/.test(n)?'s':'');
+const LOOK_TETAP=[['#303038','sb'],['#804820','w'],['#201810','sc'],['#a03828','wg'],['#585860','tb'],['#c8a050','c'],['#303038','g'],['#402818','wg'],['#a8a8b0','tsb'],['#e8d8a0','p']];
+const PAL_RAMBUT=['#303038','#804820','#201810','#c8a050','#a03828','#585860','#e8d8a0','#402818'];
+function tampilWarga(i){
+ const n=WARGA[i].n;if(i<LOOK_TETAP.length&&i<WARGA_TETAP)return{rambut:LOOK_TETAP[i][0],ciri:LOOK_TETAP[i][1]};
+ let h=0;for(const k of n)h=(h*31+k.charCodeAt(0))>>>0;
+ const b=ciriWarga(n),pr=b.includes('w');let c=b;
+ if(h%3===0)c+='s';if(h%5===1)c+='p';if(h%4===2&&!pr)c+='b';if(h%7===3)c+='g';if(h%6===4&&!c.includes('t'))c+='c';
+ return{rambut:PAL_RAMBUT[(h>>3)%PAL_RAMBUT.length],ciri:[...new Set(c)].join('')};
+}
 // ----- barang -----
 // videotron: tipis dan sangat lebar seperti layar bioskop (tiga petak)
 // air mancur bertingkat tiga, bergerak
@@ -3344,8 +3356,8 @@ function draw(){
  if(waktu<crowdUntil)anakCrowd.forEach(([x,y,q],n)=>items.push([y*T+4,()=>{const px=x*T-cam.x+[-1,5,11][q],py=y*T-cam.y+3;oval('#00000038',px+6,py+14,4,1);g.drawImage(sosok(['#f0a030','#e86088','#50b0e0','#88c040'][(n+q)%4],n%2?'#303038':'#804820',0,0,''),px,py,12,15)}]));
  if(S.slot<3&&kini===0)jalan.forEach((n,i)=>(!S.warga[i]||S.warga[i].pergi)||items.push([n.py*T+2,()=>{
   const x=Math.round(n.px*T-cam.x),y=Math.round(n.py*T-cam.y),w=S.warga[i],gerak=Math.abs(n.x-n.px)+Math.abs(n.y-n.py)>0.08;
-  person(x,y,WARGA[i].warna,i%3?'#303038':'#804820',gerak?[1,0,2,0][Math.floor(waktu/150)%4]:0,arahDari(n.dx,n.dy),ciriWarga(WARGA[i].n));if(cuaca())payung(x,y,['#e85048','#3880e0','#f8c830','#48a850'][i%4]);
-  const mus=S.musDef&&S.musDef[i],tanda=w.tahap>=4?'♥':mus?'!':WARGA[i].tanya?'?':'';if(tanda){const naik=Math.round(Math.sin(waktu/260+i));label_(tanda,x+8,y-19+naik,tanda==='♥'?'#ffd0e0':tanda==='!'?'#ffb060':'#fff0a0')}
+  const lk=tampilWarga(i);person(x,y,WARGA[i].warna,lk.rambut,gerak?[1,0,2,0][Math.floor(waktu/150)%4]:0,arahDari(n.dx,n.dy),lk.ciri);if(cuaca())payung(x,y,['#e85048','#3880e0','#f8c830','#48a850'][i%4]);
+  const mus=S.musDef&&S.musDef[i],kenal=w.kenal>0,tanda=kenal?(w.tahap>=4?'♥ ':'')+WARGA[i].n.replace(/\s*\(.*\)/,''):mus?'!':'?';{const naik=Math.round(Math.sin(waktu/260+i));label_(tanda,x+8,y-19+naik,kenal?(w.tahap>=4?'#ffd0e0':'#ffffff'):mus?'#ffb060':'#fff0a0')}
  }]));
  const dx=S.x-lalu.x,dy=S.y-lalu.y;if((dx||dy)&&Math.abs(dx)+Math.abs(dy)===1)hadap=arahDari(dx,dy);lalu={x:S.x,y:S.y};
  items.push([S.y*T+3,()=>person(S.x*T-cam.x,S.y*T-cam.y,'#2a2c3a','#503018',walk.length?[1,0,2,0][step%4]:0,hadap,S.gender==='w'?'kw':'k')]);
@@ -3780,7 +3792,6 @@ function rumahModal(){
   r?[`Perbesar rumah: ${r.n}<small>${r.p} juta</small>`,()=>{renovasi();bunyi('baik');setTimeout(rumahModal)},S.pribadi<r.p]:['Rumah sudah paling besar',null,true],
   [`Buka rumah: jamu makan<small>2 juta, 20 energi, 1 waktu</small>`,()=>{const h=jamu();if(h)setTimeout(()=>note('Meja makan',`Datang: ${h.tamu.join(', ')||'beberapa tetangga'}.`+(h.naik.length?`<br><b>Makin terbuka: ${h.naik.join(', ')}</b>`:'')))},S.pribadi<2||!bisa(20)],
   ['Beli tanah pribadi',()=>setTimeout(tanahModal)],
-  [`Terima undangan khotbah luar kota<small>Honor pribadi 7 juta, seharian. Harus berangkat pagi.</small>`,()=>{undanganLuar();toast('Anda pulang larut. Saldo bertambah.')},S.slot!==0||S.energi<25],
   ['Liburan dan kantong pribadi',()=>setTimeout(dompet)],['Tutup',null]]);
 }
 function musimModal(){
@@ -4017,6 +4028,7 @@ function panggilanModal(){
   ...(S.estafetSiap?[[`🔥 Estafet Tiga Daerah hari ini<small>Obor syukur dibawa dari Pasar Sentral, Kampung Nelayan, sampai Perbukitan Kampus.</small>`,()=>setTimeout(()=>estafetMulai(false))]]:[]),
   ...tombolEvBaru(),
   ...(S.kulinerSiap?[[`🍲 Festival Kuliner hari ini<small>Stan gereja di Pasar Sentral. Masak bersama tim, layani warga.</small>`,()=>setTimeout(kulinerMulai)]]:[]),
+  [`✈️ Terima pelayanan luar kota<small>${S.undangPekan===pekanKe()?'Pekan ini sudah. Bisa lagi pekan depan.':'Honor pribadi 3 juta, 25 energi, seharian. Harus berangkat pagi. Maksimal sekali sepekan.'}</small>`,()=>{if(undanganLuar())toast('Anda pulang larut. Honor 3 juta masuk saldo pribadi.')},S.slot!==0||S.energi<25||S.undangPekan===pekanKe()],
   [`🌱 Sedang bertumbuh<small>${(S.benih||[]).length} benih · ${S.panen||0} sudah tampak buahnya</small>`,()=>setTimeout(benihModal)],
   ['📖 Album Titipan<small>Catatan hidup yang berubah</small>',()=>setTimeout(()=>albumModal())],
   ...(S.bisik>=KISAH.length&&!S.surat?[['Surati Pak Yohanes<small>10 energi, 1 waktu</small>',()=>{const h=suratiYohanes();if(h)setTimeout(()=>note('Surat balasan',h))},!bisa(10)]]:[]),
